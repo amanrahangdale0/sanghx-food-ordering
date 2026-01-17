@@ -1,0 +1,381 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { User, Phone, MapPin, Navigation, Building2, ArrowRight, Check } from 'lucide-react';
+import { z } from 'zod';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { AnimatedButton } from '@/components/ui/AnimatedButton';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/hooks/use-toast';
+
+const profileSchema = z.object({
+  fullName: z.string().min(2, 'Name must be at least 2 characters').max(100),
+  phone: z.string().min(10, 'Please enter a valid phone number').max(15),
+  addressLine: z.string().min(5, 'Please enter your full address'),
+  landmark: z.string().optional(),
+  city: z.string().min(2, 'Please enter your city'),
+});
+
+const CompleteProfile = () => {
+  const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    fullName: '',
+    phone: '',
+    addressLine: '',
+    landmark: '',
+    city: 'Default City',
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const { user, profile, refreshProfile } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/auth');
+      return;
+    }
+    if (profile?.is_profile_complete) {
+      navigate('/');
+    }
+    // Pre-fill from profile if available
+    if (profile) {
+      setFormData((prev) => ({
+        ...prev,
+        fullName: profile.full_name || '',
+        phone: profile.phone || '',
+      }));
+    }
+  }, [user, profile, navigate]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: '' }));
+  };
+
+  const handleNext = () => {
+    if (step === 1) {
+      const partialResult = z.object({
+        fullName: profileSchema.shape.fullName,
+        phone: profileSchema.shape.phone,
+      }).safeParse(formData);
+
+      if (!partialResult.success) {
+        const fieldErrors: Record<string, string> = {};
+        partialResult.error.errors.forEach((err) => {
+          if (err.path[0]) {
+            fieldErrors[err.path[0] as string] = err.message;
+          }
+        });
+        setErrors(fieldErrors);
+        return;
+      }
+    }
+    setStep(2);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrors({});
+
+    const result = profileSchema.safeParse(formData);
+    if (!result.success) {
+      const fieldErrors: Record<string, string> = {};
+      result.error.errors.forEach((err) => {
+        if (err.path[0]) {
+          fieldErrors[err.path[0] as string] = err.message;
+        }
+      });
+      setErrors(fieldErrors);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      // Update profile
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          full_name: formData.fullName,
+          phone: formData.phone,
+          is_profile_complete: true,
+        })
+        .eq('user_id', user!.id);
+
+      if (profileError) throw profileError;
+
+      // Add address
+      const { error: addressError } = await supabase
+        .from('customer_addresses')
+        .insert({
+          user_id: user!.id,
+          address_line: formData.addressLine,
+          landmark: formData.landmark || null,
+          city: formData.city,
+          is_default: true,
+        });
+
+      if (addressError) throw addressError;
+
+      await refreshProfile();
+
+      toast({
+        title: 'Profile complete! 🎉',
+        description: 'You can now start ordering delicious food.',
+      });
+
+      navigate('/');
+    } catch (err: any) {
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to save profile. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const steps = [
+    { number: 1, title: 'Personal Info', icon: User },
+    { number: 2, title: 'Delivery Address', icon: MapPin },
+  ];
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Background */}
+      <div className="absolute inset-0 bg-gradient-to-br from-background via-background to-muted">
+        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-primary/10 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-accent/10 rounded-full blur-3xl" />
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6 }}
+        className="w-full max-w-lg relative z-10"
+      >
+        <GlassCard className="p-8">
+          {/* Step indicator */}
+          <div className="flex items-center justify-center gap-4 mb-8">
+            {steps.map((s, index) => (
+              <React.Fragment key={s.number}>
+                <div className="flex flex-col items-center gap-2">
+                  <motion.div
+                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
+                      step >= s.number
+                        ? 'gradient-bg text-primary-foreground'
+                        : 'bg-muted text-muted-foreground'
+                    }`}
+                    animate={step >= s.number ? { scale: [1, 1.1, 1] } : {}}
+                    transition={{ duration: 0.3 }}
+                  >
+                    {step > s.number ? (
+                      <Check className="w-5 h-5" />
+                    ) : (
+                      <s.icon className="w-5 h-5" />
+                    )}
+                  </motion.div>
+                  <span className={`text-xs font-medium ${step >= s.number ? 'text-primary' : 'text-muted-foreground'}`}>
+                    {s.title}
+                  </span>
+                </div>
+                {index < steps.length - 1 && (
+                  <div className={`w-16 h-0.5 mb-6 ${step > s.number ? 'bg-primary' : 'bg-muted'}`} />
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {step === 1 && (
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                className="space-y-5"
+              >
+                <div className="text-center mb-6">
+                  <h2 className="text-xl font-display font-bold text-foreground">Tell us about yourself</h2>
+                  <p className="text-muted-foreground text-sm mt-1">
+                    We need some basic info to get you started
+                  </p>
+                </div>
+
+                <div>
+                  <Label htmlFor="fullName" className="text-foreground font-medium">
+                    Full Name
+                  </Label>
+                  <div className="relative mt-2">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      value={formData.fullName}
+                      onChange={handleInputChange}
+                      placeholder="John Doe"
+                      className="pl-11 h-12 bg-background/50 border-border/50 focus:border-primary"
+                    />
+                  </div>
+                  {errors.fullName && (
+                    <p className="text-destructive text-sm mt-1">{errors.fullName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <Label htmlFor="phone" className="text-foreground font-medium">
+                    Phone Number
+                  </Label>
+                  <div className="relative mt-2">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      value={formData.phone}
+                      onChange={handleInputChange}
+                      placeholder="+91 9876543210"
+                      className="pl-11 h-12 bg-background/50 border-border/50 focus:border-primary"
+                    />
+                  </div>
+                  {errors.phone && (
+                    <p className="text-destructive text-sm mt-1">{errors.phone}</p>
+                  )}
+                </div>
+
+                <AnimatedButton
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  className="w-full"
+                  onClick={handleNext}
+                >
+                  Continue
+                  <ArrowRight className="w-5 h-5 ml-2" />
+                </AnimatedButton>
+              </motion.div>
+            )}
+
+            {step === 2 && (
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="space-y-5"
+              >
+                <div className="text-center mb-6">
+                  <h2 className="text-xl font-display font-bold text-foreground">Delivery Address</h2>
+                  <p className="text-muted-foreground text-sm mt-1">
+                    Where should we deliver your food?
+                  </p>
+                </div>
+
+                <div>
+                  <Label htmlFor="addressLine" className="text-foreground font-medium">
+                    Full Address
+                  </Label>
+                  <div className="relative mt-2">
+                    <MapPin className="absolute left-3 top-3 w-5 h-5 text-muted-foreground" />
+                    <Textarea
+                      id="addressLine"
+                      name="addressLine"
+                      value={formData.addressLine}
+                      onChange={handleInputChange}
+                      placeholder="House no., Street, Area..."
+                      className="pl-11 min-h-[80px] bg-background/50 border-border/50 focus:border-primary resize-none"
+                    />
+                  </div>
+                  {errors.addressLine && (
+                    <p className="text-destructive text-sm mt-1">{errors.addressLine}</p>
+                  )}
+                </div>
+
+                <div>
+                  <Label htmlFor="landmark" className="text-foreground font-medium">
+                    Landmark (Optional)
+                  </Label>
+                  <div className="relative mt-2">
+                    <Navigation className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="landmark"
+                      name="landmark"
+                      type="text"
+                      value={formData.landmark}
+                      onChange={handleInputChange}
+                      placeholder="Near park, opposite mall..."
+                      className="pl-11 h-12 bg-background/50 border-border/50 focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="city" className="text-foreground font-medium">
+                    City
+                  </Label>
+                  <div className="relative mt-2">
+                    <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="city"
+                      name="city"
+                      type="text"
+                      value={formData.city}
+                      onChange={handleInputChange}
+                      placeholder="Your city"
+                      className="pl-11 h-12 bg-background/50 border-border/50 focus:border-primary"
+                    />
+                  </div>
+                  {errors.city && (
+                    <p className="text-destructive text-sm mt-1">{errors.city}</p>
+                  )}
+                </div>
+
+                <div className="flex gap-3">
+                  <AnimatedButton
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="flex-1"
+                    onClick={() => setStep(1)}
+                  >
+                    Back
+                  </AnimatedButton>
+                  <AnimatedButton
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    className="flex-1"
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                        className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full"
+                      />
+                    ) : (
+                      <>
+                        Complete
+                        <Check className="w-5 h-5 ml-2" />
+                      </>
+                    )}
+                  </AnimatedButton>
+                </div>
+              </motion.div>
+            )}
+          </form>
+        </GlassCard>
+      </motion.div>
+    </div>
+  );
+};
+
+export default CompleteProfile;
