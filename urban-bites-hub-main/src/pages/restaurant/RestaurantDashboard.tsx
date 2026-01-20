@@ -31,8 +31,7 @@ const RestaurantDashboard = () => {
               const profileReady = !!(restaurant.name && restaurant.address && restaurant.phone && restaurant.description);
               
               // 2. Documents (Check fssai_license_url)
-              // Note: fssai_license_url might not be in the type definition yet if not generated
-              const docsReady = !!(restaurant as any).fssai_license_url;
+              const docsReady = !!(restaurant && restaurant.fssai_license_url);
 
               // 3. Bank Details
               const { data: bankData } = await supabase

@@ -638,32 +638,17 @@ Deno.serve(async (req) => {
     );
 
   } catch (error) {
-    console.error('Unexpected error:', error);
-
-    try {
-      const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-      const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-      const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
-
-      await logSystemError(serviceClient, {
-        source: 'edge:create-order',
-        code: 'INTERNAL_ERROR',
-        message: 'Internal server error',
-        context: {
-          error: String(error),
-        },
-      });
-    } catch (logError) {
-      console.error('Failed to log unexpected error for create-order:', logError);
-    }
-
+    console.error('Unexpected error in create-order:', error);
     return new Response(
       JSON.stringify({
-        code: 'INTERNAL_ERROR',
-        message: 'Internal server error',
-        retryable: true,
+        error: 'INTERNAL_SERVER_ERROR',
+        message: 'An unexpected error occurred',
+        details: error instanceof Error ? error.message : String(error),
       }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      },
     );
   }
 });

@@ -90,12 +90,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Map strict DB roles to frontend extended roles
       if (baseRole === 'restaurant_owner') {
-        const { data: restaurantData } = await supabase
+        const { data: restaurantData, error: restaurantError } = await supabase
           .from('restaurants')
           .select('*')
           .eq('owner_id', userId)
           .maybeSingle();
           
+        if (restaurantError) {
+            console.error('Error fetching restaurant data:', restaurantError);
+        }
+
         if (restaurantData) {
             setRestaurant(restaurantData);
             if (!restaurantData.is_approved) return 'restaurant_pending';
@@ -107,7 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Check if user has a restaurant but role wasn't updated yet (Auto-detect)
       if (!baseRole || baseRole === 'customer') {
-          const { data: restaurantData } = await supabase
+          const { data: restaurantData, error: restaurantError } = await supabase
           .from('restaurants')
           .select('*')
           .eq('owner_id', userId)
@@ -122,12 +126,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (baseRole === 'delivery_partner') {
-        const { data: partner } = await supabase
+        const { data: partner, error: partnerError } = await supabase
           .from('delivery_partners')
           .select('is_approved, is_active')
           .eq('user_id', userId)
           .maybeSingle();
           
+        if (partnerError) {
+             console.error('Error fetching partner data:', partnerError);
+        }
+
         if (!partner) return 'delivery_pending';
         if (!partner.is_approved) return 'delivery_pending';
         if (!partner.is_active) return 'delivery_suspended';
@@ -153,19 +161,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, currentSession) => {
+      async (event, currentSession) => {
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
 
-        // Defer profile fetch with setTimeout to avoid deadlocks
         if (currentSession?.user) {
-          setTimeout(async () => {
+          try {
             const profileData = await fetchProfile(currentSession.user.id);
             const roleData = await fetchRole(currentSession.user.id);
             setProfile(profileData);
             setRole(roleData);
+          } catch (e) {
+            console.error("Error updating auth state:", e);
+          } finally {
             setLoading(false);
-          }, 0);
+          }
         } else {
           setProfile(null);
           setRole(null);
@@ -175,21 +185,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session: existingSession } }) => {
+    supabase.auth.getSession().then(async ({ data: { session: existingSession } }) => {
       setSession(existingSession);
       setUser(existingSession?.user ?? null);
 
       if (existingSession?.user) {
-        setTimeout(async () => {
+        try {
           const profileData = await fetchProfile(existingSession.user.id);
           const roleData = await fetchRole(existingSession.user.id);
           setProfile(profileData);
           setRole(roleData);
+        } catch (e) {
+           console.error("Error initializing session:", e);
+        } finally {
           setLoading(false);
-        }, 0);
+        }
       } else {
         setLoading(false);
       }
+    }).catch((err) => {
+      console.error('Error checking session:', err);
+      setLoading(false);
     });
 
     return () => subscription.unsubscribe();
