@@ -1,0 +1,21 @@
+{
+  "name": "SANGHX FOODS",
+  "short_name": "SANGHX",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F26539",
+  "theme_color": "#F26539",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/sanghx-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/sanghx-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

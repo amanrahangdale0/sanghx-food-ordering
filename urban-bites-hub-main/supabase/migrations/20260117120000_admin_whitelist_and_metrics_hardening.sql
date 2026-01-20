@@ -1,3 +1,5 @@
+-- THIS MIGRATION WAS MOVED
+-- See reorganized migrations in supabase/migrations/0001..0006
 -- Admin whitelist safety: prevent disabling the last active admin email
 CREATE OR REPLACE FUNCTION public.prevent_disabling_last_admin()
 RETURNS TRIGGER

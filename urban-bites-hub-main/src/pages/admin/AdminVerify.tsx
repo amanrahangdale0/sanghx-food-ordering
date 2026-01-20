@@ -91,11 +91,9 @@ const AdminVerify = () => {
     if (!code.trim() || verifying) return;
     setVerifying(true);
     try {
-      const { data, error } = await supabase.functions.invoke('admin-verify', {
-        body: {
-          action: 'verify',
-          code: code.trim(),
-        },
+      const { data, error } = await supabase.rpc('verify_admin_otp', {
+        p_email: user.email,
+        p_code: code.trim()
       });
 
       if (error) {
@@ -109,11 +107,12 @@ const AdminVerify = () => {
       }
 
       const payload = data as {
-        success?: boolean;
-        verified?: boolean;
-      } | null;
+        success: boolean;
+        verified: boolean;
+        message?: string;
+      };
 
-      if (payload?.success && payload.verified) {
+      if (payload.success && payload.verified) {
         toast({
           title: 'Admin access verified',
           description: 'You can now access the admin dashboard.',
@@ -122,7 +121,7 @@ const AdminVerify = () => {
       } else {
         toast({
           title: 'Verification failed',
-          description: 'Invalid or expired verification code.',
+          description: payload.message || 'Invalid or expired verification code.',
           variant: 'destructive',
         });
       }

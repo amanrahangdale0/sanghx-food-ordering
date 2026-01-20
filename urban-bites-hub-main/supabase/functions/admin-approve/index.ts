@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: isVerified, error: verifyError } = await serviceClient.rpc('is_admin_verified', {
+    const { data: isVerified, error: verifyError } = await userClient.rpc('is_admin_verified', {
       _user_id: user.id,
     });
 
@@ -244,6 +244,29 @@ Deno.serve(async (req) => {
 
     console.log(`Admin ${user.id} performing ${action} on ${type} ${targetId} for user ${userId}`);
 
+    // Rate limit all admin actions (approve/reject) to prevent abuse
+    const { data: allowed, error: rateLimitError } = await serviceClient.rpc('check_rate_limit', {
+      p_key: `admin_action_${user.id}`,
+      p_limit: 10,
+      p_window_interval: '1 minute'
+    });
+
+    if (rateLimitError) {
+       console.error('Rate limit check error:', rateLimitError);
+       // Fail safe: block
+       return new Response(
+        JSON.stringify({ code: 'SYSTEM_ERROR', message: 'Rate limit check failed', retryable: true }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!allowed) {
+       return new Response(
+        JSON.stringify({ code: 'RATE_LIMITED', message: 'Too many admin actions. Please slow down.', retryable: true }),
+        { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Fetch user profile for email notification
     const { data: profile } = await serviceClient
       .from('profiles')
@@ -253,7 +276,7 @@ Deno.serve(async (req) => {
 
     let entityName: string | undefined;
 
-    // Perform the approval/rejection using service role client
+    // Perform the approval/rejection using user client (for RPC rate limiting) or service client
     if (type === 'restaurant') {
       // Fetch restaurant name for email
       const { data: restaurant } = await serviceClient
@@ -264,112 +287,127 @@ Deno.serve(async (req) => {
       
       entityName = restaurant?.name;
 
-      // Update restaurant approval status
-      const { error: restaurantError } = await serviceClient
-        .from('restaurants')
-        .update({ is_approved: action === 'approve' })
-        .eq('id', targetId);
-
-      if (restaurantError) {
-        console.error('Restaurant update error:', restaurantError);
-        const code = 'RESTAURANT_UPDATE_FAILED';
-        const message = 'Failed to update restaurant';
-        await logSystemError(serviceClient, {
-          source: 'edge:admin-approve',
-          userId: user.id,
-          code,
-          message,
-          context: {
-            targetId,
-            error: restaurantError.message ?? null,
-          },
+      if (action === 'approve') {
+        // Use RPC for approval to ensure rate limiting and idempotency
+        const { data: rpcData, error: rpcError } = await userClient.rpc('admin_approve_restaurant', {
+          p_restaurant_id: targetId
         });
-        return new Response(
-          JSON.stringify({ code, message, retryable: true }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
 
-      // Update user role
-      const newRole = action === 'approve' ? 'restaurant_active' : 'restaurant_pending';
-      const { error: roleUpdateError } = await serviceClient
-        .from('user_roles')
-        .update({ role: newRole })
-        .eq('user_id', userId);
+        if (rpcError) {
+          console.error('Restaurant approval RPC error:', rpcError);
+          const code = 'RESTAURANT_APPROVAL_FAILED';
+          const message = rpcError.message || 'Failed to approve restaurant';
+          await logSystemError(serviceClient, {
+            source: 'edge:admin-approve',
+            userId: user.id,
+            code,
+            message,
+            context: { targetId, error: rpcError },
+          });
+          return new Response(
+            JSON.stringify({ code, message, retryable: true }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
-      if (roleUpdateError) {
-        console.error('Role update error:', roleUpdateError);
-        const code = 'ROLE_UPDATE_FAILED';
-        const message = 'Failed to update user role';
-        await logSystemError(serviceClient, {
-          source: 'edge:admin-approve',
-          userId: user.id,
-          code,
-          message,
-          context: {
-            targetUserId: userId,
-            role: newRole,
-            error: roleUpdateError.message ?? null,
-          },
+        if (rpcData && !rpcData.success) {
+           return new Response(
+            JSON.stringify({ code: 'APPROVAL_DENIED', message: rpcData.message, retryable: false }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+      } else {
+        // Rejection
+        // Use RPC for rejection to ensure rate limiting and consistency
+        const { data: rpcData, error: rpcError } = await userClient.rpc('admin_reject_restaurant', {
+          p_restaurant_id: targetId,
+          p_reason: reason || null
         });
-        return new Response(
-          JSON.stringify({ code, message, retryable: true }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+
+        if (rpcError) {
+          console.error('Restaurant rejection RPC error:', rpcError);
+          const code = 'RESTAURANT_REJECTION_FAILED';
+          const message = rpcError.message || 'Failed to reject restaurant';
+          await logSystemError(serviceClient, {
+            source: 'edge:admin-approve',
+            userId: user.id,
+            code,
+            message,
+            context: { targetId, error: rpcError },
+          });
+          return new Response(
+            JSON.stringify({ code, message, retryable: true }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        if (rpcData && !rpcData.success) {
+           return new Response(
+            JSON.stringify({ code: 'REJECTION_DENIED', message: rpcData.message, retryable: false }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
       }
     } else if (type === 'delivery_partner') {
-      // Update delivery partner approval status
-      const { error: partnerError } = await serviceClient
-        .from('delivery_partners')
-        .update({ is_approved: action === 'approve' })
-        .eq('id', targetId);
-
-      if (partnerError) {
-        console.error('Partner update error:', partnerError);
-        const code = 'DELIVERY_PARTNER_UPDATE_FAILED';
-        const message = 'Failed to update delivery partner';
-        await logSystemError(serviceClient, {
-          source: 'edge:admin-approve',
-          userId: user.id,
-          code,
-          message,
-          context: {
-            targetId,
-            error: partnerError.message ?? null,
-          },
+       if (action === 'approve') {
+        // Use RPC for approval
+        const { data: rpcData, error: rpcError } = await userClient.rpc('admin_approve_partner', {
+          p_partner_id: targetId
         });
-        return new Response(
-          JSON.stringify({ code, message, retryable: true }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
 
-      // Update user role
-      const newRole = action === 'approve' ? 'delivery_active' : 'delivery_pending';
-      const { error: roleUpdateError } = await serviceClient
-        .from('user_roles')
-        .update({ role: newRole })
-        .eq('user_id', userId);
+        if (rpcError) {
+          console.error('Partner approval RPC error:', rpcError);
+          const code = 'PARTNER_APPROVAL_FAILED';
+          const message = rpcError.message || 'Failed to approve partner';
+          await logSystemError(serviceClient, {
+            source: 'edge:admin-approve',
+            userId: user.id,
+            code,
+            message,
+            context: { targetId, error: rpcError },
+          });
+          return new Response(
+            JSON.stringify({ code, message, retryable: true }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
 
-      if (roleUpdateError) {
-        console.error('Role update error:', roleUpdateError);
-        const code = 'ROLE_UPDATE_FAILED';
-        const message = 'Failed to update user role';
-        await logSystemError(serviceClient, {
-          source: 'edge:admin-approve',
-          userId: user.id,
-          code,
-          message,
-          context: {
-            targetUserId: userId,
-            role: newRole,
-            error: roleUpdateError.message ?? null,
-          },
+        if (rpcData && !rpcData.success) {
+           return new Response(
+            JSON.stringify({ code: 'APPROVAL_DENIED', message: rpcData.message, retryable: false }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+      } else {
+        // Rejection
+        const { data: rpcData, error: rpcError } = await userClient.rpc('admin_reject_partner', {
+          p_partner_id: targetId,
+          p_reason: reason || null
         });
-        return new Response(
-          JSON.stringify({ code, message, retryable: true }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+
+        if (rpcError) {
+          console.error('Partner rejection RPC error:', rpcError);
+          const code = 'PARTNER_REJECTION_FAILED';
+          const message = rpcError.message || 'Failed to reject partner';
+          await logSystemError(serviceClient, {
+            source: 'edge:admin-approve',
+            userId: user.id,
+            code,
+            message,
+            context: { targetId, error: rpcError },
+          });
+          return new Response(
+            JSON.stringify({ code, message, retryable: true }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        if (rpcData && !rpcData.success) {
+           return new Response(
+            JSON.stringify({ code: 'REJECTION_DENIED', message: rpcData.message, retryable: false }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
       }
     }
 

@@ -1,3 +1,5 @@
+-- THIS MIGRATION WAS MOVED
+-- See reorganized migrations in supabase/migrations/0001..0006
 CREATE TABLE IF NOT EXISTS public.admin_verification_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   admin_user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -15,32 +17,48 @@ CREATE INDEX IF NOT EXISTS idx_admin_verification_codes_user_used_expires
 
 CREATE OR REPLACE FUNCTION public.is_admin_eligible(_user_id UUID)
 RETURNS BOOLEAN
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, auth
 AS $$
-  SELECT
-    public.has_role(_user_id, 'admin')
-    AND EXISTS (
-      SELECT 1
-      FROM auth.users u
-      JOIN public.admin_whitelist w
-        ON lower(w.email) = lower(u.email)
-      WHERE u.id = _user_id
-        AND w.is_active = true
-    );
+DECLARE
+  current_uid UUID;
+BEGIN
+  current_uid := auth.uid();
+
+  IF current_uid IS NULL OR current_uid <> _user_id THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM auth.users u
+    JOIN public.admin_whitelist w
+      ON lower(w.email) = lower(u.email)
+    WHERE u.id = _user_id
+      AND w.is_active = true
+  ) AND public.has_role(_user_id, 'admin');
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.is_admin_verified(_user_id UUID)
 RETURNS BOOLEAN
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, auth
 AS $$
-  SELECT
-    public.is_admin_eligible(_user_id)
+DECLARE
+  current_uid UUID;
+BEGIN
+  current_uid := auth.uid();
+
+  IF current_uid IS NULL OR current_uid <> _user_id THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  RETURN public.is_admin_eligible(_user_id)
     AND EXISTS (
       SELECT 1
       FROM public.admin_verification_codes c
@@ -48,6 +66,7 @@ AS $$
         AND c.used = true
         AND c.expires_at > now()
     );
+END;
 $$;
 
 INSERT INTO public.admin_whitelist (email, is_active)
@@ -61,4 +80,3 @@ ON CONFLICT (email) DO UPDATE
 SET 
   is_active = EXCLUDED.is_active,
   updated_at = now();
-

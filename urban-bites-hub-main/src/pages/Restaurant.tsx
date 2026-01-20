@@ -1,12 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Clock, MapPin, Star, Heart, Plus, Minus, Leaf, Search, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, Star, Heart, Plus, Minus, Leaf, Search, ChevronDown, Filter, SlidersHorizontal, ArrowUpDown } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useCart } from '@/contexts/CartContext';
 import CartSheet from '@/components/cart/CartSheet';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 
 interface Restaurant {
   id: string;
@@ -39,6 +50,7 @@ interface MenuItem {
   is_available: boolean;
   is_featured: boolean;
   category_id: string | null;
+  sort_order?: number;
 }
 
 const Restaurant = () => {
@@ -53,6 +65,10 @@ const Restaurant = () => {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLiked, setIsLiked] = useState(false);
+  
+  // Filters & Sorting
+  const [isVegOnly, setIsVegOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<'recommended' | 'price_asc' | 'price_desc'>('recommended');
 
   useEffect(() => {
     if (!id) return;
@@ -104,7 +120,17 @@ const Restaurant = () => {
     const matchesSearch = !searchQuery || 
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.description?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+    const matchesVeg = !isVegOnly || item.is_veg;
+    return matchesCategory && matchesSearch && matchesVeg;
+  }).sort((a, b) => {
+    // Dynamic Sorting Algorithm
+    if (sortBy === 'price_asc') return a.price - b.price;
+    if (sortBy === 'price_desc') return b.price - a.price;
+    
+    // Recommended: Featured first, then by sort_order
+    if (a.is_featured && !b.is_featured) return -1;
+    if (!a.is_featured && b.is_featured) return 1;
+    return (a.sort_order || 0) - (b.sort_order || 0);
   });
 
   const handleAddItem = (item: MenuItem) => {
@@ -237,16 +263,52 @@ const Restaurant = () => {
 
         {/* Search & Categories */}
         <div className="mt-6 space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search menu items..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-4 py-3 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            />
+          <div className="flex flex-col md:flex-row gap-4">
+             {/* Search */}
+             <div className="relative flex-1">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search menu items..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                />
+             </div>
+             
+             {/* Filter & Sort Controls */}
+             <div className="flex gap-2">
+                <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-xl border border-border">
+                  <Label htmlFor="veg-mode" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    <Leaf className={`w-4 h-4 ${isVegOnly ? 'text-green-600' : 'text-muted-foreground'}`} />
+                    <span className="hidden sm:inline">Veg Only</span>
+                  </Label>
+                  <Switch id="veg-mode" checked={isVegOnly} onCheckedChange={setIsVegOnly} />
+                </div>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" className="h-full rounded-xl gap-2">
+                       <SlidersHorizontal className="w-4 h-4" />
+                       <span className="hidden sm:inline">Sort</span>
+                       <ChevronDown className="w-3 h-3 opacity-50" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuLabel>Sort By</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuCheckboxItem checked={sortBy === 'recommended'} onCheckedChange={() => setSortBy('recommended')}>
+                       Recommended
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={sortBy === 'price_asc'} onCheckedChange={() => setSortBy('price_asc')}>
+                       Price: Low to High
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={sortBy === 'price_desc'} onCheckedChange={() => setSortBy('price_desc')}>
+                       Price: High to Low
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+             </div>
           </div>
           
           {/* Categories */}

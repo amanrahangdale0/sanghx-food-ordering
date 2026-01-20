@@ -1,9 +1,28 @@
+-- THIS MIGRATION WAS MOVED
+-- The original migration has been reorganized. Use the new ordered migrations below instead of this file:
+--   supabase/migrations/0001_base.sql
+--   supabase/migrations/0002_core_tables.sql
+--   supabase/migrations/0003_alter_tables.sql
+--   supabase/migrations/0004_rls.sql
+--   supabase/migrations/0005_functions.sql
+--   supabase/migrations/0006_triggers_and_seed.sql
+
+-- NOTE: Do not run this file. The content was migrated into the numbered files listed above.
 -- ============================================
 -- PHASE 1: CORE TYPES AND ENUMS
 -- ============================================
 
 -- User roles enum
-CREATE TYPE public.app_role AS ENUM ('customer', 'restaurant_pending', 'restaurant_active', 'delivery_pending', 'delivery_active', 'admin');
+CREATE TYPE public.app_role AS ENUM (
+  'customer',
+  'restaurant_pending',
+  'restaurant_active',
+  'restaurant_suspended',
+  'delivery_pending',
+  'delivery_active',
+  'delivery_suspended',
+  'admin'
+);
 
 -- Order status enum
 CREATE TYPE public.order_status AS ENUM ('placed', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled', 'rejected');
@@ -44,7 +63,8 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT role FROM public.user_roles
+  SELECT role
+  FROM public.user_roles
   WHERE user_id = _user_id
   ORDER BY 
     CASE role
@@ -53,7 +73,9 @@ AS $$
       WHEN 'delivery_active' THEN 3
       WHEN 'restaurant_pending' THEN 4
       WHEN 'delivery_pending' THEN 5
-      ELSE 6
+      WHEN 'restaurant_suspended' THEN 6
+      WHEN 'delivery_suspended' THEN 7
+      ELSE 100
     END
   LIMIT 1
 $$;
@@ -363,20 +385,6 @@ ALTER TABLE public.orders
   ADD CONSTRAINT orders_idempotency_unique UNIQUE (customer_id, idempotency_key);
 
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
-
--- Generate order number
-CREATE OR REPLACE FUNCTION public.generate_order_number()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.order_number := 'ORD' || TO_CHAR(NOW(), 'YYMMDD') || '-' || LPAD(FLOOR(RANDOM() * 10000)::TEXT, 4, '0');
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER set_order_number
-    BEFORE INSERT ON public.orders
-    FOR EACH ROW
-    EXECUTE FUNCTION public.generate_order_number();
 
 -- Customers can view their own orders
 CREATE POLICY "Customers can view their own orders"

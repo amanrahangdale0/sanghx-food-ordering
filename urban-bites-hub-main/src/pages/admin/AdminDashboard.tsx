@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Store, Bike, Package, TrendingUp, ShieldCheck, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { Users, Store, Bike, Package, TrendingUp, ShieldCheck, Clock, CheckCircle, XCircle, Loader2, DollarSign, BarChart2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { GlassCard } from '@/components/ui/GlassCard';
 import Navbar from '@/components/layout/Navbar';
@@ -8,6 +8,9 @@ import { AnimatedButton } from '@/components/ui/AnimatedButton';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AdminManagement } from '@/components/admin/AdminManagement';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Button } from '@/components/ui/button';
 
 const AdminDashboard = () => {
   const [pendingRestaurants, setPendingRestaurants] = useState<any[]>([]);
@@ -21,11 +24,15 @@ const AdminDashboard = () => {
     ordersInProgress: 0,
     ordersLast7Days: 0,
     avgDeliveryTimeMinutes: 0,
+    cancellationRate: 0,
     activeRestaurants: 0,
     activePartners: 0,
     pendingApprovals: 0,
     errorCountLast24h: 0,
     errorToOrderHealthRatio: 1,
+    revenueToday: 0,
+    revenueWeek: 0,
+    dailyStats: [] as any[]
   });
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -36,33 +43,41 @@ const AdminDashboard = () => {
   const [reassignSelections, setReassignSelections] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
+  const handleSimulateCron = async () => {
+    try {
+      const { error } = await supabase.rpc('cancel_stale_orders');
+      if (error) throw error;
+      toast({
+        title: "Success",
+        description: "Stale orders cleanup job triggered.",
+      });
+      fetchData(); // Refresh stats
+    } catch (error) {
+      console.error('Error running cron:', error);
+      toast({
+        title: "Error",
+        description: "Failed to run cleanup job.",
+        variant: "destructive"
+      });
+    }
+  };
+
   const fetchData = async () => {
     try {
       const { data: restaurants } = await supabase.from('restaurants').select('*').eq('is_approved', false);
       const { data: partners } = await supabase.from('delivery_partners').select('*').eq('is_approved', false);
-      const { count: orderCount, error: orderCountError } = await supabase
-        .from('metrics_events')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_type', 'order_created');
+      
+      // Use RPC for aggregated stats
+      const { data: adminStats, error: adminStatsError } = await supabase.rpc('get_admin_stats');
+      
+      const { count: orderCount } = await supabase
+        .from('orders')
+        .select('*', { count: 'exact', head: true });
+
       const { count: activeRestaurantCount } = await supabase.from('restaurants').select('*', { count: 'exact', head: true }).eq('is_approved', true);
       const { count: activePartnerCount } = await supabase.from('delivery_partners').select('*', { count: 'exact', head: true }).eq('is_approved', true);
 
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-
-      const { count: ordersTodayCount, error: ordersTodayError } = await supabase
-        .from('metrics_events')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_type', 'order_created')
-        .gte('created_at', startOfToday.toISOString());
-
-      const { count: ordersLast7DaysCount, error: ordersLast7DaysError } = await supabase
-        .from('metrics_events')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_type', 'order_created')
-        .gte('created_at', sevenDaysAgo);
 
       const { count: ordersInProgressCount } = await supabase
         .from('orders')
@@ -76,9 +91,17 @@ const AdminDashboard = () => {
         .group('error_code')
         .order('count', { ascending: false });
 
-      const errorCountLast24h = (errorSummary || []).reduce(
-        (sum: number, e: any) => sum + (e.count as number),
-        0
+      if (adminStatsError) {
+        console.error('Error fetching admin stats RPC:', adminStatsError);
+      }
+
+      const ordersLast7DaysValue = adminStats?.orders_week || 0;
+      const errorCountLast24h = adminStats?.error_count_today || 0;
+
+      const ordersForHealthRatio = ordersLast7DaysValue || orderCount || 1;
+      const errorToOrderHealthRatio = Math.max(
+        0,
+        1 - errorCountLast24h / Math.max(ordersForHealthRatio, 1)
       );
 
       const { data: inProgressOrders } = await supabase
@@ -88,6 +111,12 @@ const AdminDashboard = () => {
         .order('created_at', { ascending: false })
         .limit(50);
       
+      // Remove manual fallbacks for today/week/avg stats since RPC handles it
+      // Keep simple error handling for RPC result
+      if (adminStatsError) {
+         toast({ title: 'Error fetching stats', description: adminStatsError.message, variant: 'destructive' });
+      }
+
       const { data: restaurantsManaged } = await supabase
         .from('restaurants')
         .select('id, name, is_active, is_approved, owner_id, created_at')
@@ -102,103 +131,26 @@ const AdminDashboard = () => {
         .order('created_at', { ascending: false })
         .limit(50);
 
-      const { data: deliveryMetrics } = await supabase
-        .from('metrics_events')
-        .select('value_numeric')
-        .eq('event_type', 'order_delivered')
-        .gte('created_at', sevenDaysAgo)
-        .not('value_numeric', 'is', null)
-        .limit(500);
-
-      if (orderCountError) {
-        console.error('Error fetching total order metrics:', orderCountError);
-      }
-      if (ordersTodayError) {
-        console.error('Error fetching today order metrics:', ordersTodayError);
-      }
-      if (ordersLast7DaysError) {
-        console.error('Error fetching last 7 days order metrics:', ordersLast7DaysError);
-      }
-
-      let totalOrders = orderCount ?? null;
-      let ordersTodayValue = ordersTodayCount ?? null;
-      let ordersLast7DaysValue = ordersLast7DaysCount ?? null;
-
-      if (orderCountError || totalOrders === null) {
-        try {
-          const { count, error } = await supabase
-            .from('orders')
-            .select('*', { count: 'exact', head: true });
-          if (!error && count !== null) {
-            totalOrders = count;
-          }
-        } catch (fallbackError) {
-          console.error('Fallback orders total error:', fallbackError);
-        }
-      }
-
-      if (ordersTodayError || ordersTodayValue === null) {
-        try {
-          const { count, error } = await supabase
-            .from('orders')
-            .select('*', { count: 'exact', head: true })
-            .gte('created_at', startOfToday.toISOString());
-          if (!error && count !== null) {
-            ordersTodayValue = count;
-          }
-        } catch (fallbackError) {
-          console.error('Fallback orders today error:', fallbackError);
-        }
-      }
-
-      if (ordersLast7DaysError || ordersLast7DaysValue === null) {
-        try {
-          const { count, error } = await supabase
-            .from('orders')
-            .select('*', { count: 'exact', head: true })
-            .gte('created_at', sevenDaysAgo);
-          if (!error && count !== null) {
-            ordersLast7DaysValue = count;
-          }
-        } catch (fallbackError) {
-          console.error('Fallback orders last 7 days error:', fallbackError);
-        }
-      }
-
-      let avgDeliveryTimeMinutes = 0;
-      if (deliveryMetrics && deliveryMetrics.length > 0) {
-        const durations = (deliveryMetrics
-          .map((m) => (typeof m.value_numeric === 'number' ? m.value_numeric : Number(m.value_numeric)))
-          .filter((v) => !Number.isNaN(v)) as number[]);
-
-        if (durations.length > 0) {
-          const total = durations.reduce((sum, v) => sum + v, 0);
-          avgDeliveryTimeMinutes = Math.round((total / durations.length) * 10) / 10;
-        }
-      }
-
-      const ordersForHealthRatio = ordersLast7DaysValue || totalOrders || 1;
-      const errorToOrderHealthRatio = Math.max(
-        0,
-        1 - errorCountLast24h / Math.max(ordersForHealthRatio, 1)
-      );
-
       setPendingRestaurants(restaurants || []);
       setPendingPartners(partners || []);
       setOrdersInProgress(inProgressOrders || []);
       setManagedRestaurants(restaurantsManaged || []);
       setManagedPartners(partnersManaged || []);
       setStats({
-        totalOrders: totalOrders || 0,
-        ordersToday: ordersTodayValue || 0,
+        totalOrders: orderCount || 0,
+        ordersToday: adminStats?.orders_today || 0,
         ordersInProgress: ordersInProgressCount || 0,
         ordersLast7Days: ordersLast7DaysValue || 0,
-        avgDeliveryTimeMinutes,
+        avgDeliveryTimeMinutes: adminStats?.avg_delivery_time || 0,
+        cancellationRate: adminStats?.cancellation_rate || 0,
         activeRestaurants: activeRestaurantCount || 0,
         activePartners: activePartnerCount || 0,
         pendingApprovals: (restaurants?.length || 0) + (partners?.length || 0),
         errorCountLast24h,
         errorToOrderHealthRatio,
+        revenueToday: adminStats?.revenue_today || 0,
+        revenueWeek: adminStats?.revenue_week || 0,
+        dailyStats: adminStats?.daily_stats || []
       });
       setErrors(errorSummary || []);
     } catch (err) {
@@ -210,7 +162,7 @@ const AdminDashboard = () => {
 
   useEffect(() => { fetchData(); }, []);
 
-  // Server-side admin approval via edge function
+  // Use Edge Function for approval (handles rate limits via RPC + emails)
   const handleApproveRestaurant = async (restaurantId: string, ownerId: string) => {
     setProcessingId(restaurantId);
     try {
@@ -223,23 +175,20 @@ const AdminDashboard = () => {
         }
       });
 
-      if (error) {
-        console.error('Approval error:', error);
-        toast({ title: 'Failed to approve restaurant', variant: 'destructive' });
-        return;
-      }
+      if (error) throw error;
+      if (data && !data.success) throw new Error(data.message);
 
-      toast({ title: 'Restaurant approved!' });
+      toast({ title: 'Restaurant approved!', description: data?.message || 'Restaurant approved successfully.' });
       fetchData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error approving restaurant:', err);
-      toast({ title: 'An error occurred', variant: 'destructive' });
+      toast({ title: 'Approval failed', description: err.message || 'Failed to approve restaurant', variant: 'destructive' });
     } finally {
       setProcessingId(null);
     }
   };
 
-  // Server-side admin approval via edge function
+  // Use Edge Function for approval (handles rate limits via RPC + emails)
   const handleApprovePartner = async (partnerId: string, userId: string) => {
     setProcessingId(partnerId);
     try {
@@ -252,23 +201,22 @@ const AdminDashboard = () => {
         }
       });
 
-      if (error) {
-        console.error('Approval error:', error);
-        toast({ title: 'Failed to approve delivery partner', variant: 'destructive' });
-        return;
-      }
+      if (error) throw error;
+      if (data && !data.success) throw new Error(data.message);
 
-      toast({ title: 'Delivery partner approved!' });
+      toast({ title: 'Delivery partner approved!', description: data?.message || 'Partner approved successfully.' });
       fetchData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error approving partner:', err);
-      toast({ title: 'An error occurred', variant: 'destructive' });
+      toast({ title: 'Approval failed', description: err.message || 'Failed to approve partner', variant: 'destructive' });
     } finally {
       setProcessingId(null);
     }
   };
 
   const statCards = [
+    { label: 'Revenue Today', value: `$${stats.revenueToday.toLocaleString()}`, icon: DollarSign, color: 'bg-green-500/20 text-green-600' },
+    { label: 'Revenue (7 Days)', value: `$${stats.revenueWeek.toLocaleString()}`, icon: DollarSign, color: 'bg-green-500/20 text-green-600' },
     { label: 'Orders Today (since midnight)', value: stats.ordersToday.toString(), icon: Package, color: 'bg-primary/20 text-primary' },
     { label: 'Orders In Progress', value: stats.ordersInProgress.toString(), icon: Clock, color: 'bg-yellow-500/20 text-yellow-600' },
     { label: 'Orders Last 7 Days', value: stats.ordersLast7Days.toString(), icon: TrendingUp, color: 'bg-emerald-500/20 text-emerald-600' },
@@ -289,25 +237,87 @@ const AdminDashboard = () => {
     <div className="min-h-screen bg-background">
       <Navbar />
       <div className="container py-8">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
             <ShieldCheck className="w-8 h-8 text-primary" />
-            <h1 className="text-3xl font-display font-bold text-foreground">Admin Dashboard</h1>
+            <div>
+              <h1 className="text-3xl font-display font-bold text-foreground">Admin Dashboard</h1>
+              <p className="text-muted-foreground">Manage approvals, monitor system health, and oversee operations.</p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={handleSimulateCron}>
+              <Clock className="w-4 h-4 mr-2" />
+              Cleanup Stale Orders
+            </Button>
+            <AnimatedButton onClick={() => {
+              setLoading(true);
+              fetchData();
+            }}>
+              Refresh Data
+            </AnimatedButton>
           </div>
         </motion.div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
-          <div className="grid grid-cols-2 gap-4 lg:col-span-3">
-            {statCards.map((stat, index) => (
-              <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }}>
-                <GlassCard className="p-6">
-                  <div className={`w-12 h-12 rounded-xl ${stat.color} flex items-center justify-center mb-4`}><stat.icon className="w-6 h-6" /></div>
-                  <p className="text-2xl font-display font-bold text-foreground">{stat.value}</p>
-                  <p className="text-sm text-muted-foreground">{stat.label}</p>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-8">
+          {statCards.map((stat, index) => (
+            <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }}>
+              <GlassCard className="p-6">
+                <div className={`w-12 h-12 rounded-xl ${stat.color} flex items-center justify-center mb-4`}><stat.icon className="w-6 h-6" /></div>
+                <p className="text-2xl font-display font-bold text-foreground">{stat.value}</p>
+                <p className="text-sm text-muted-foreground">{stat.label}</p>
+              </GlassCard>
+            </motion.div>
+          ))}
+        </div>
+
+        {/* Charts Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+          <GlassCard className="p-6">
+            <div className="flex items-center justify-between mb-6">
+               <h3 className="text-lg font-semibold flex items-center gap-2">
+                 <BarChart2 className="w-5 h-5 text-primary" />
+                 Revenue Trend (Last 7 Days)
+               </h3>
+            </div>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={stats.dailyStats}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis dataKey="date" fontSize={12} tickFormatter={(value) => new Date(value).toLocaleDateString(undefined, { weekday: 'short' })} />
+                  <YAxis fontSize={12} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
+                    formatter={(value: any) => [`$${value}`, 'Revenue']}
+                    labelFormatter={(label) => new Date(label).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  />
+                  <Bar dataKey="revenue" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-6">
+            <div className="flex items-center justify-between mb-6">
+               <h3 className="text-lg font-semibold flex items-center gap-2">
+                 <Package className="w-5 h-5 text-primary" />
+                 Order Volume (Last 7 Days)
+               </h3>
+            </div>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={stats.dailyStats}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis dataKey="date" fontSize={12} tickFormatter={(value) => new Date(value).toLocaleDateString(undefined, { weekday: 'short' })} />
+                  <YAxis fontSize={12} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
+                  />
+                  <Bar dataKey="orders" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </GlassCard>
         </div>
 
         <GlassCard className="p-6">
@@ -317,7 +327,11 @@ const AdminDashboard = () => {
               <TabsTrigger value="partners">Partners ({pendingPartners.length})</TabsTrigger>
               <TabsTrigger value="orders">Orders ({ordersInProgress.length})</TabsTrigger>
               <TabsTrigger value="errors">Errors ({errors.length})</TabsTrigger>
+              <TabsTrigger value="admins">Admins</TabsTrigger>
             </TabsList>
+            <TabsContent value="admins">
+              <AdminManagement />
+            </TabsContent>
             <TabsContent value="restaurants">
               <div className="space-y-6">
                 <div>

@@ -33,7 +33,7 @@ const RegisterRestaurant = () => {
       // Role update is handled server-side by admin approval via admin-approve edge function
       await refreshProfile();
       toast({ title: 'Application submitted!', description: 'Your application is pending admin approval.' });
-      navigate('/restaurant');
+      navigate('/restaurant/dashboard');
     } catch (err: any) { toast({ title: 'Error', description: err.message, variant: 'destructive' }); }
     setLoading(false);
   };

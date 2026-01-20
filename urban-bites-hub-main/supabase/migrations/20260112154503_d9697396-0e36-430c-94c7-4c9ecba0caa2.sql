@@ -1,3 +1,5 @@
+-- THIS MIGRATION WAS MOVED
+-- See reorganized migrations in supabase/migrations/0001..0006
 -- Fix function search path warnings
 CREATE OR REPLACE FUNCTION public.generate_order_number()
 RETURNS TRIGGER 

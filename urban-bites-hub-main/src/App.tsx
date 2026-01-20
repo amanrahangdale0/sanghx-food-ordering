@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,6 +7,9 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { AppIntro } from "@/components/intro/AppIntro";
+import { AnimatePresence, motion } from "framer-motion";
+
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import CompleteProfile from "./pages/CompleteProfile";
@@ -34,56 +38,86 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <CartProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <Routes>
-            <Route path="/" element={<Index />} />
-            <Route path="/auth" element={<Auth />} />
-            <Route path="/login" element={<Auth />} />
-            <Route path="/complete-profile" element={<ProtectedRoute requireProfile={false}><CompleteProfile /></ProtectedRoute>} />
-            <Route path="/about" element={<About />} />
-            <Route path="/vision" element={<Vision />} />
-            <Route path="/how-it-works" element={<HowItWorks />} />
-            <Route path="/careers" element={<Careers />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/legal/terms" element={<Terms />} />
-            <Route path="/legal/privacy" element={<Privacy />} />
-            <Route path="/legal/safety" element={<Safety />} />
-            <Route path="/restaurants" element={<ProtectedRoute><RestaurantsPage /></ProtectedRoute>} />
-            <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
-            <Route path="/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
-            <Route path="/restaurant/dashboard" element={<ProtectedRoute allowedRoles={['restaurant_pending', 'restaurant_active']}><RestaurantDashboard /></ProtectedRoute>} />
-            <Route path="/restaurant/:id" element={<ProtectedRoute><Restaurant /></ProtectedRoute>} />
-            <Route path="/delivery" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
-            <Route path="/partner/dashboard" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
-            <Route path="/admin/verify" element={<ProtectedRoute allowedRoles={['admin']} requireAdminVerification={false}><AdminVerify /></ProtectedRoute>} />
-            <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/restaurants" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/partners" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/orders" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/errors" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/register/restaurant" element={<ProtectedRoute><RegisterRestaurant /></ProtectedRoute>} />
-            <Route path="/register/delivery" element={<ProtectedRoute><RegisterDelivery /></ProtectedRoute>} />
-            <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
-            <Route path="/order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
-            <Route path="/track-order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
-            <Route path="/terms" element={<Terms />} />
-            <Route path="/privacy" element={<Privacy />} />
-            <Route path="/refund-policy" element={<RefundPolicy />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-        </TooltipProvider>
-      </CartProvider>
-    </AuthProvider>
-  </QueryClientProvider>
-);
+const App = () => {
+  const [showIntro, setShowIntro] = useState(false);
+
+  useEffect(() => {
+    // Check if intro has been seen
+    const hasSeenIntro = localStorage.getItem("sanghx_intro_seen");
+    if (!hasSeenIntro) {
+      setShowIntro(true);
+    }
+  }, []);
+
+  const handleIntroComplete = () => {
+    localStorage.setItem("sanghx_intro_seen", "true");
+    setShowIntro(false);
+  };
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <CartProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <AnimatePresence mode="wait">
+              {showIntro ? (
+                <AppIntro key="intro" onComplete={handleIntroComplete} />
+              ) : (
+                <motion.div
+                  key="app"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.5 }}
+                >
+                  <BrowserRouter>
+                    <Routes>
+                      <Route path="/" element={<Index />} />
+                      <Route path="/auth" element={<Auth />} />
+                      <Route path="/login" element={<Auth />} />
+                      <Route path="/complete-profile" element={<ProtectedRoute requireProfile={false}><CompleteProfile /></ProtectedRoute>} />
+                      <Route path="/about" element={<About />} />
+                      <Route path="/vision" element={<Vision />} />
+                      <Route path="/how-it-works" element={<HowItWorks />} />
+                      <Route path="/careers" element={<Careers />} />
+                      <Route path="/contact" element={<Contact />} />
+                      <Route path="/legal/terms" element={<Terms />} />
+                      <Route path="/legal/privacy" element={<Privacy />} />
+                      <Route path="/legal/safety" element={<Safety />} />
+                      <Route path="/restaurants" element={<ProtectedRoute><RestaurantsPage /></ProtectedRoute>} />
+                      <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
+                      <Route path="/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
+                      <Route path="/restaurant/dashboard" element={<ProtectedRoute allowedRoles={['restaurant_pending', 'restaurant_active']}><RestaurantDashboard /></ProtectedRoute>} />
+                      <Route path="/restaurant/:id" element={<ProtectedRoute><Restaurant /></ProtectedRoute>} />
+                      <Route path="/delivery" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
+                      <Route path="/partner/dashboard" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/verify" element={<ProtectedRoute allowedRoles={['admin']} requireAdminVerification={false}><AdminVerify /></ProtectedRoute>} />
+                      <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/restaurants" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/partners" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/orders" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/errors" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/admin/settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+                      <Route path="/register/restaurant" element={<ProtectedRoute><RegisterRestaurant /></ProtectedRoute>} />
+                      <Route path="/register/delivery" element={<ProtectedRoute><RegisterDelivery /></ProtectedRoute>} />
+                      <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
+                      <Route path="/order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
+                      <Route path="/track-order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
+                      <Route path="/terms" element={<Terms />} />
+                      <Route path="/privacy" element={<Privacy />} />
+                      <Route path="/refund-policy" element={<RefundPolicy />} />
+                      <Route path="*" element={<NotFound />} />
+                    </Routes>
+                  </BrowserRouter>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </TooltipProvider>
+        </CartProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+};
 
 export default App;

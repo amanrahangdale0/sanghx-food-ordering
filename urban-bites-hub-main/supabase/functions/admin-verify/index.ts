@@ -161,11 +161,11 @@ Deno.serve(async (req) => {
     const action: AdminVerifyAction = body?.action ?? 'status';
 
     if (action === 'status') {
-      const { data: eligibleData, error: eligibleError } = await serviceClient.rpc('is_admin_eligible', {
+      const { data: eligibleData, error: eligibleError } = await userClient.rpc('is_admin_eligible', {
         _user_id: user.id,
       });
 
-      const { data: verifiedData, error: verifiedError } = await serviceClient.rpc('is_admin_verified', {
+      const { data: verifiedData, error: verifiedError } = await userClient.rpc('is_admin_verified', {
         _user_id: user.id,
       });
 
@@ -221,7 +221,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'start') {
-      const { data: eligible, error: eligibleError } = await serviceClient.rpc('is_admin_eligible', {
+      const { data: eligible, error: eligibleError } = await userClient.rpc('is_admin_eligible', {
         _user_id: user.id,
       });
 
@@ -249,24 +249,35 @@ Deno.serve(async (req) => {
         );
       }
 
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      // Centralized Rate Limit Check
+      const { data: allowed, error: rateLimitError } = await serviceClient.rpc('check_rate_limit', {
+        p_key: `admin_otp_request_${user.id}`,
+        p_limit: 3,
+        p_window_interval: '5 minutes'
+      });
 
-      const { data: recentCodes, error: recentError } = await serviceClient
-        .from('admin_verification_codes')
-        .select('id')
-        .eq('admin_user_id', user.id)
-        .eq('used', false)
-        .gte('created_at', fiveMinutesAgo);
-
-      if (recentError) {
-        await logSystemError(serviceClient, {
+      if (rateLimitError) {
+         await logSystemError(serviceClient, {
           source: 'edge:admin-verify',
           userId: user.id,
-          code: 'ADMIN_OTP_LOOKUP_FAILED',
-          message: 'Failed to check recent admin OTP codes',
-          context: { error: recentError.message ?? null },
+          code: 'RATE_LIMIT_CHECK_FAILED',
+          message: 'Failed to check rate limit',
+          context: { error: rateLimitError.message ?? null },
         });
-      } else if (recentCodes && recentCodes.length >= 3) {
+        // Fail safe: allow if check fails? or block?
+        // Better to block to fail secure, but might be annoying.
+        // Let's block for now as it's a security feature.
+         return new Response(
+          JSON.stringify({
+            code: 'SYSTEM_ERROR',
+            message: 'Unable to process request. Please try again.',
+            retryable: true,
+          }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (!allowed) {
         await logAdminAction(serviceClient, {
           adminId: user.id,
           actionType: 'admin_otp_sent',

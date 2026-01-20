@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: isVerified, error: verifyError } = await serviceClient.rpc('is_admin_verified', {
+    const { data: isVerified, error: verifyError } = await userClient.rpc('is_admin_verified', {
       _user_id: user.id,
     });
 

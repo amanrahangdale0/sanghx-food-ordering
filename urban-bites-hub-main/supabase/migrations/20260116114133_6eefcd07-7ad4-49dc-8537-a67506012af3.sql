@@ -1,3 +1,5 @@
+-- THIS MIGRATION WAS MOVED
+-- See reorganized migrations in supabase/migrations/0001..0006
 -- Security Fix: Add INSERT policy for notifications table
 -- Only admins should be able to create notifications (via server-side/service role)
 -- This blocks client-side insert attempts from non-admin users
@@ -431,25 +433,6 @@ ON public.admin_whitelist FOR ALL
 TO authenticated
 USING (public.has_role(auth.uid(), 'admin'));
 
-CREATE OR REPLACE FUNCTION public.is_admin_verified(_user_id UUID)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public, auth
-AS $$
-  SELECT
-    public.has_role(_user_id, 'admin')
-    AND EXISTS (
-      SELECT 1
-      FROM auth.users u
-      JOIN public.admin_whitelist w
-        ON lower(w.email) = lower(u.email)
-      WHERE u.id = _user_id
-        AND w.is_active = true
-    );
-$$;
-
 -- ============================================
 -- PHASE 19: PERFORMANCE INDEXES
 -- ============================================
@@ -561,6 +544,12 @@ $$;
 -- ============================================
 -- PHASE 18: DELIVERY LOCATION SECURITY
 -- ============================================
+
+-- Extend delivery partners with daily location update counters
+ALTER TABLE public.delivery_partners
+  ADD COLUMN IF NOT EXISTS location_updates_count_today INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS location_updates_last_date DATE,
+  ADD COLUMN IF NOT EXISTS available BOOLEAN DEFAULT true;
 
 -- Rate limiting and safety checks for live location updates
 CREATE OR REPLACE FUNCTION public.enforce_delivery_location_security()
@@ -756,11 +745,6 @@ BEGIN
   RETURN new_order;
 END;
 $$;
-
--- Extend delivery partners with daily location update counters
-ALTER TABLE public.delivery_partners
-  ADD COLUMN IF NOT EXISTS location_updates_count_today INTEGER DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS location_updates_last_date DATE;
 
 -- Add last status update timestamp for rate limiting
 ALTER TABLE public.orders

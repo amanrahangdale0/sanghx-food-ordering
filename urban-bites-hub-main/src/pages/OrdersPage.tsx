@@ -27,7 +27,7 @@ const OrdersPage = () => {
       setLoading(true);
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, status, total_amount, created_at")
+        .select("id, order_number, status, total_amount, created_at, rejection_reason")
         .eq("customer_id", user.id)
         .order("created_at", { ascending: false })
         .limit(50);
@@ -81,6 +81,11 @@ const OrdersPage = () => {
                     <p className="text-xs text-muted-foreground">
                       Status: <span className="uppercase">{order.status}</span>
                     </p>
+                    {(order.status === 'rejected' || order.status === 'cancelled') && order.rejection_reason && (
+                      <p className="text-xs text-destructive mt-1">
+                        Reason: {order.rejection_reason}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <p className="text-sm font-semibold">

@@ -1,6 +1,13 @@
+-- THIS MIGRATION WAS MOVED
+-- See reorganized migrations in supabase/migrations/0001..0006
 -- Create storage buckets for restaurant images and documents
-INSERT INTO storage.buckets (id, name, public) VALUES ('restaurant-images', 'restaurant-images', true);
-INSERT INTO storage.buckets (id, name, public) VALUES ('restaurant-documents', 'restaurant-documents', false);
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('restaurant-images', 'restaurant-images', true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('restaurant-documents', 'restaurant-documents', false)
+ON CONFLICT (id) DO NOTHING;
 
 -- RLS policies for restaurant-images bucket (public read, authenticated upload for their own restaurants)
 CREATE POLICY "Restaurant images are publicly accessible"

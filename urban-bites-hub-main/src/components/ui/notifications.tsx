@@ -9,6 +9,13 @@ import { cn } from "@/lib/utils";
 import { realtimeGuard } from "@/lib/realtime";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 type NotificationRow = Database["public"]["Tables"]["notifications"]["Row"];
 
@@ -42,6 +49,71 @@ const badgeClassesForVariant = (variant: NotificationVariant) => {
   return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
 };
 
+export const NotificationBell = () => {
+  const { user } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+
+    // Initial count
+    const fetchUnread = async () => {
+      const { count } = await supabase
+        .from("notifications")
+        .select("*", { count: "exact", head: true })
+        .eq("is_read", false);
+      setUnreadCount(count || 0);
+    };
+    fetchUnread();
+
+    // Subscribe to changes
+    const channel = realtimeGuard.createChannel(`notifications-bell-${user.id}`, {
+      userId: user.id,
+      source: "notification-bell",
+    });
+
+    if (!channel) return;
+
+    channel
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          fetchUnread();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      realtimeGuard.removeChannel(channel);
+    };
+  }, [user]);
+
+  if (!user) return null;
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" className="relative">
+          <Bell className="h-5 w-5" />
+          {unreadCount > 0 && (
+            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive animate-pulse" />
+          )}
+          <span className="sr-only">Notifications</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="end">
+        <NotificationsPanel className="border-0 shadow-none" />
+      </PopoverContent>
+    </Popover>
+  );
+};
+
 export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({
   title = "Notifications",
   limit = 20,
@@ -52,6 +124,7 @@ export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [marking, setMarking] = useState(false);
+  const [activeTab, setActiveTab] = useState("all");
 
   useEffect(() => {
     if (!user) return;
@@ -142,6 +215,16 @@ export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({
     setMarking(false);
   };
 
+  const filteredNotifications = notifications.filter((n) => {
+    if (activeTab === "all") return true;
+    const isOrder = n.title.toLowerCase().includes("order") || 
+                    (n.data as any)?.order_id || 
+                    n.type.includes("order");
+    if (activeTab === "orders") return isOrder;
+    if (activeTab === "system") return !isOrder;
+    return true;
+  });
+
   return (
     <GlassCard className={cn("p-4 space-y-4", className)}>
       <div className="flex items-center justify-between">
@@ -161,64 +244,77 @@ export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({
           size="sm"
           onClick={handleMarkAllRead}
           disabled={marking || unreadCount === 0 || loading}
+          className="h-7 text-xs"
         >
-          {marking ? "Updating..." : "Mark all read"}
+          {marking ? "..." : "Mark all read"}
         </Button>
       </div>
 
+      <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-3 h-8">
+          <TabsTrigger value="all" className="text-xs">All</TabsTrigger>
+          <TabsTrigger value="orders" className="text-xs">Orders</TabsTrigger>
+          <TabsTrigger value="system" className="text-xs">System</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       {loading ? (
         <div className="space-y-2">
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
         </div>
-      ) : notifications.length === 0 ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Info className="w-4 h-4" />
-          <span>{emptyMessage}</span>
+      ) : filteredNotifications.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
+          <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mb-2">
+            <Bell className="w-5 h-5 opacity-50" />
+          </div>
+          <p className="text-sm">{emptyMessage}</p>
         </div>
       ) : (
-        <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-          {notifications.map((notification) => {
-            const variant = getVariant(notification.type);
-            const createdAt = new Date(notification.created_at);
-            return (
-              <div
-                key={notification.id}
-                className={cn(
-                  "flex items-start gap-3 rounded-md border border-border/60 px-3 py-2 text-sm",
-                  !notification.is_read && "bg-muted/40",
-                )}
-              >
-                <div className="mt-0.5">{iconForVariant(variant)}</div>
-                <div className="flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-medium leading-snug">{notification.title}</p>
-                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                      {createdAt.toLocaleTimeString("en-IN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{notification.message}</p>
-                  <div className="flex items-center justify-between mt-1">
-                    {notification.event_type && (
-                      <Badge className={cn("text-[10px] font-normal", badgeClassesForVariant(variant))}>
-                        {notification.event_type.replace(/_/g, " ")}
-                      </Badge>
-                    )}
-                    {notification.data && (notification.data as any).order_id && (
-                      <span className="text-[11px] text-primary">
-                        Order {(notification.data as any).order_number ?? ""}
+        <ScrollArea className="h-[300px] pr-4">
+          <div className="space-y-2">
+            {filteredNotifications.map((notification) => {
+              const variant = getVariant(notification.type);
+              const createdAt = new Date(notification.created_at);
+              return (
+                <div
+                  key={notification.id}
+                  className={cn(
+                    "flex items-start gap-3 rounded-lg border p-3 text-sm transition-colors",
+                    !notification.is_read ? "bg-muted/40 border-primary/20" : "border-border/40 hover:bg-muted/20"
+                  )}
+                >
+                  <div className="mt-0.5">{iconForVariant(variant)}</div>
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className={cn("font-medium leading-none", !notification.is_read && "text-primary")}>
+                        {notification.title}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                        {createdAt.toLocaleTimeString("en-IN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
-                    )}
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-snug">{notification.message}</p>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      {(notification.data as any)?.order_id && (
+                        <Badge variant="outline" className="text-[10px] h-5 px-1.5">
+                          #{((notification.data as any).order_number ?? "").slice(-6)}
+                        </Badge>
+                      )}
+                      {!notification.is_read && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </ScrollArea>
       )}
     </GlassCard>
   );

@@ -104,6 +104,9 @@ const Navbar = () => {
             {/* Cart */}
             <CartSheet />
 
+            {/* Notifications */}
+            <NotificationBell />
+
             {/* Auth - Desktop */}
             {loading ? (
               <div className="hidden md:flex w-20 h-9 rounded-lg bg-muted/50 animate-pulse" />

@@ -316,6 +316,14 @@ const OrderTracking = () => {
               <p className="font-semibold text-destructive">
                 Order {order.status === 'cancelled' ? 'Cancelled' : 'Rejected'}
               </p>
+              {order.rejection_reason && (
+                <p className="text-sm text-muted-foreground mt-2">
+                  Reason: {order.rejection_reason}
+                </p>
+              )}
+              <p className="text-sm text-muted-foreground mt-4">
+                A refund has been initiated to your original payment method.
+              </p>
             </div>
           ) : (
             <div className="relative">

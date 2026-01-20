@@ -37,10 +37,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
       setVerifyingAdmin(true);
       try {
-        const { data, error } = await supabase.functions.invoke('admin-verify', {
-          body: {
-            action: 'status',
-          },
+        const { data, error } = await supabase.rpc('check_admin_status', {
+          p_email: user.email
         });
 
         if (error) {
@@ -49,13 +47,13 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           setNeedsAdminOtp(false);
         } else {
           const payload = data as {
-            eligible?: boolean;
-            verified?: boolean;
-            allowed?: boolean;
-            needsOtp?: boolean;
-          } | null;
-          setAdminVerified(!!payload?.verified);
-          setNeedsAdminOtp(!!payload?.needsOtp);
+            eligible: boolean;
+            verified: boolean;
+            allowed: boolean;
+            needsOtp: boolean;
+          };
+          setAdminVerified(payload.verified);
+          setNeedsAdminOtp(payload.needsOtp);
         }
       } catch (err) {
         console.error('Admin verification exception:', err);
