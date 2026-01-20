@@ -9,6 +9,8 @@ import { CartProvider } from "@/contexts/CartContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AppIntro } from "@/components/intro/AppIntro";
 import { AnimatePresence, motion } from "framer-motion";
+import { supabaseConfigured } from "@/integrations/supabase/client";
+import { ConfigError } from "@/components/system/ConfigError";
 
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
@@ -41,16 +43,33 @@ const queryClient = new QueryClient();
 const App = () => {
   const [showIntro, setShowIntro] = useState(false);
 
+  if (!supabaseConfigured) {
+    return <ConfigError />;
+  }
+
   useEffect(() => {
     // Check if intro has been seen
-    const hasSeenIntro = localStorage.getItem("sanghx_intro_seen");
-    if (!hasSeenIntro) {
-      setShowIntro(true);
+    try {
+      const hasSeenIntro = localStorage.getItem("sanghx_intro_seen");
+      if (!hasSeenIntro) {
+        setShowIntro(true);
+      }
+    } catch (e) {
+      console.warn("LocalStorage access denied, skipping intro check:", e);
+      // Fallback: Show intro or skip? 
+      // Safer to skip intro if we can't remember it, to avoid annoyance? 
+      // Or show it once per session? 
+      // Let's default to NOT showing if storage fails, to be safe.
+      setShowIntro(false);
     }
   }, []);
 
   const handleIntroComplete = () => {
-    localStorage.setItem("sanghx_intro_seen", "true");
+    try {
+      localStorage.setItem("sanghx_intro_seen", "true");
+    } catch (e) {
+      console.warn("LocalStorage write failed:", e);
+    }
     setShowIntro(false);
   };
 

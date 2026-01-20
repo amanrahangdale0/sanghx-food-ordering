@@ -5,9 +5,10 @@ import type { Database } from './types';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Validate environment variables at build time
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-  throw new Error(
+export const supabaseConfigured = !!SUPABASE_URL && !!SUPABASE_ANON_KEY;
+
+if (!supabaseConfigured) {
+  console.error(
     'Missing required Supabase environment variables. ' +
     'Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file or Vercel environment variables.'
   );
@@ -16,7 +17,11 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+// Use placeholders if missing to prevent crash, but the app should check supabaseConfigured
+export const supabase = createClient<Database>(
+  SUPABASE_URL || 'https://placeholder.supabase.co', 
+  SUPABASE_ANON_KEY || 'placeholder', 
+  {
   auth: {
     storage: localStorage,
     persistSession: true,
