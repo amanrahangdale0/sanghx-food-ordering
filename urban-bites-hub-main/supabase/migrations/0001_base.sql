@@ -39,40 +39,6 @@ BEGIN
 END$$;
 
 /* 3) Role helper functions (only once) */
-CREATE OR REPLACE FUNCTION public.has_role(_user_id UUID, _role app_role)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.user_roles
-    WHERE user_id = _user_id AND role = _role
-  )
-$$;
-
-CREATE OR REPLACE FUNCTION public.get_user_role(_user_id UUID)
-RETURNS app_role
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  SELECT role FROM public.user_roles
-  WHERE user_id = _user_id
-  ORDER BY 
-    CASE role
-      WHEN 'admin' THEN 1
-      WHEN 'restaurant_active' THEN 2
-      WHEN 'delivery_active' THEN 3
-      WHEN 'restaurant_pending' THEN 4
-      WHEN 'delivery_pending' THEN 5
-      WHEN 'restaurant_suspended' THEN 6
-      WHEN 'delivery_suspended' THEN 7
-      ELSE 100
-    END
-  LIMIT 1
-$$;
+/* MOVED TO 20260123000000_role_helper_functions.sql TO AVOID CIRCULAR DEPENDENCIES */
 
 -- End of 0001_base.sql

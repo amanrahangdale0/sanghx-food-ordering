@@ -19,12 +19,18 @@ const AdminVerify = () => {
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [hasSentOnce, setHasSentOnce] = useState(false);
 
   useEffect(() => {
     const start = async () => {
       if (!user) return;
       
       const lastSent = sessionStorage.getItem(`admin_otp_sent_${user.email}`);
+      console.log('AdminVerify: Checking existing OTP session', { lastSent });
+      if (lastSent) {
+          setHasSentOnce(true);
+      }
+
       const now = Date.now();
       
       if (lastSent && (now - parseInt(lastSent)) < 60000) {
@@ -85,6 +91,7 @@ const AdminVerify = () => {
       
       sessionStorage.setItem(`admin_otp_sent_${user.email}`, Date.now().toString());
       setResendCooldown(60);
+      setHasSentOnce(true);
     } catch (err) {
       console.error('Admin OTP send exception:', err);
       toast({

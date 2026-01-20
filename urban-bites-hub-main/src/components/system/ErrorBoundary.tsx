@@ -10,6 +10,8 @@ interface State {
   error: Error | null;
 }
 
+import { supabase } from "@/integrations/supabase/client";
+
 export class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
@@ -22,6 +24,28 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error:", error, errorInfo);
+    
+    // Log to Supabase
+    this.logErrorToSupabase(error, errorInfo);
+  }
+
+  private async logErrorToSupabase(error: Error, errorInfo: ErrorInfo) {
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        await supabase.from('system_errors').insert({
+            message: error.message,
+            stack_trace: errorInfo.componentStack,
+            error_code: 'RUNTIME_ERROR',
+            user_id: session?.user?.id,
+            metadata: {
+                name: error.name,
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            }
+        });
+    } catch (err) {
+        console.error("Failed to log error to Supabase:", err);
+    }
   }
 
   public render() {

@@ -9,6 +9,17 @@ export default defineConfig(({ mode }) => ({
     host: "::",
     port: 8080,
   },
+  build: {
+    sourcemap: true, // Enable sourcemaps for debugging
+    rollupOptions: {
+        output: {
+            manualChunks: {
+                vendor: ['react', 'react-dom', 'react-router-dom', '@supabase/supabase-js'],
+                ui: ['@radix-ui/react-dialog', '@radix-ui/react-slot', 'lucide-react', 'framer-motion']
+            }
+        }
+    }
+  },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
     alias: {

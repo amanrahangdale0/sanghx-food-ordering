@@ -83,46 +83,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (error) {
         console.error('Error fetching role:', error);
-        return null;
+        return { role: null, restaurant: null };
       }
       
       const baseRole = data?.role;
+      let detectedRole: AppRole | null = baseRole as AppRole | null;
+      let restaurantData = null;
 
       // Map strict DB roles to frontend extended roles
-      if (baseRole === 'restaurant_owner') {
-        const { data: restaurantData, error: restaurantError } = await supabase
+      if (baseRole === 'restaurant_owner' || (!baseRole || baseRole === 'customer')) {
+        const { data: rData, error: rError } = await supabase
           .from('restaurants')
           .select('*')
           .eq('owner_id', userId)
           .maybeSingle();
           
-        if (restaurantError) {
-            console.error('Error fetching restaurant data:', restaurantError);
+        if (rError) {
+            console.error('Error fetching restaurant data:', rError);
         }
 
-        if (restaurantData) {
-            setRestaurant(restaurantData);
-            if (!restaurantData.is_approved) return 'restaurant_pending';
-            if (!restaurantData.is_active) return 'restaurant_suspended';
-            return 'restaurant_active';
+        if (rData) {
+            restaurantData = rData;
+            if (!rData.is_approved) detectedRole = 'restaurant_pending';
+            else if (!rData.is_active) detectedRole = 'restaurant_suspended';
+            else detectedRole = 'restaurant_active';
+        } else if (baseRole === 'restaurant_owner') {
+             detectedRole = 'restaurant_pending'; // Fallback
         }
-        return 'restaurant_pending'; // Default fallback
-      }
-
-      // Check if user has a restaurant but role wasn't updated yet (Auto-detect)
-      if (!baseRole || baseRole === 'customer') {
-          const { data: restaurantData, error: restaurantError } = await supabase
-          .from('restaurants')
-          .select('*')
-          .eq('owner_id', userId)
-          .maybeSingle();
-
-          if (restaurantData) {
-            setRestaurant(restaurantData);
-            if (!restaurantData.is_approved) return 'restaurant_pending';
-            if (!restaurantData.is_active) return 'restaurant_suspended';
-            return 'restaurant_active';
-          }
       }
 
       if (baseRole === 'delivery_partner') {
@@ -136,79 +123,97 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
              console.error('Error fetching partner data:', partnerError);
         }
 
-        if (!partner) return 'delivery_pending';
-        if (!partner.is_approved) return 'delivery_pending';
-        if (!partner.is_active) return 'delivery_suspended';
-        return 'delivery_active';
+        if (!partner) detectedRole = 'delivery_pending';
+        else if (!partner.is_approved) detectedRole = 'delivery_pending';
+        else if (!partner.is_active) detectedRole = 'delivery_suspended';
+        else detectedRole = 'delivery_active';
       }
 
-      return baseRole as AppRole | null;
+      return { role: detectedRole, restaurant: restaurantData };
     } catch (err) {
       console.error('Error in fetchRole:', err);
-      return null;
+      return { role: null, restaurant: null };
     }
   };
 
   const refreshProfile = async () => {
     if (user) {
       const profileData = await fetchProfile(user.id);
-      const roleData = await fetchRole(user.id);
+      const { role: roleData, restaurant: restaurantData } = await fetchRole(user.id);
       setProfile(profileData);
       setRole(roleData);
+      setRestaurant(restaurantData);
     }
   };
 
   useEffect(() => {
+    let mounted = true;
+
+    // Safety timeout to prevent infinite loading
+    const timeoutId = setTimeout(() => {
+      if (mounted && loading) {
+        console.warn("Auth loading timed out, forcing completion");
+        setLoading(false);
+      }
+    }, 10000); // 10 seconds timeout
+
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, currentSession) => {
+        if (!mounted) return;
+        
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
 
         if (currentSession?.user) {
           try {
             const profileData = await fetchProfile(currentSession.user.id);
-            const roleData = await fetchRole(currentSession.user.id);
-            setProfile(profileData);
-            setRole(roleData);
+            const { role: roleData, restaurant: restaurantData } = await fetchRole(currentSession.user.id);
+            
+            if (mounted) {
+              setProfile(profileData);
+              setRole(roleData);
+              setRestaurant(restaurantData);
+            }
           } catch (e) {
             console.error("Error updating auth state:", e);
           } finally {
-            setLoading(false);
+            if (mounted) setLoading(false);
           }
         } else {
-          setProfile(null);
-          setRole(null);
-          setLoading(false);
+          if (mounted) {
+            setProfile(null);
+            setRole(null);
+            setRestaurant(null);
+            setLoading(false);
+          }
         }
       }
     );
 
     // THEN check for existing session
     supabase.auth.getSession().then(async ({ data: { session: existingSession } }) => {
-      setSession(existingSession);
-      setUser(existingSession?.user ?? null);
-
-      if (existingSession?.user) {
-        try {
-          const profileData = await fetchProfile(existingSession.user.id);
-          const roleData = await fetchRole(existingSession.user.id);
-          setProfile(profileData);
-          setRole(roleData);
-        } catch (e) {
-           console.error("Error initializing session:", e);
-        } finally {
-          setLoading(false);
-        }
-      } else {
-        setLoading(false);
+      if (!mounted) return;
+      // If onAuthStateChange already fired and set loading to false, we can skip or re-verify
+      // But typically onAuthStateChange fires on mount too.
+      // We'll let onAuthStateChange handle the main logic to avoid race conditions, 
+      // but ensure we handle the "no session" case if onAuthStateChange doesn't fire immediately.
+      
+      if (!existingSession) {
+          // If no session, onAuthStateChange(SIGNED_OUT) might have fired or will fire.
+          // We can ensure loading is false here just in case.
+           if (loading) setLoading(false);
       }
     }).catch((err) => {
       console.error('Error checking session:', err);
-      setLoading(false);
+      if (mounted) setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      clearTimeout(timeoutId);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signUp = async (email: string, password: string, fullName?: string) => {

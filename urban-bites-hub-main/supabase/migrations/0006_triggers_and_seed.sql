@@ -2,45 +2,39 @@
 -- PURPOSE: activation triggers and initial seed data
 
 /* Triggers: updated_at */
-CREATE TRIGGER IF NOT EXISTS update_profiles_updated_at
+DROP TRIGGER IF EXISTS update_profiles_updated_at ON public.profiles;
+CREATE TRIGGER update_profiles_updated_at
     BEFORE UPDATE ON public.profiles
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
-CREATE TRIGGER IF NOT EXISTS update_restaurants_updated_at
+DROP TRIGGER IF EXISTS update_restaurants_updated_at ON public.restaurants;
+CREATE TRIGGER update_restaurants_updated_at
     BEFORE UPDATE ON public.restaurants
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
-CREATE TRIGGER IF NOT EXISTS update_menu_items_updated_at
+DROP TRIGGER IF EXISTS update_menu_items_updated_at ON public.menu_items;
+CREATE TRIGGER update_menu_items_updated_at
     BEFORE UPDATE ON public.menu_items
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
-CREATE TRIGGER IF NOT EXISTS update_delivery_partners_updated_at
+DROP TRIGGER IF EXISTS update_delivery_partners_updated_at ON public.delivery_partners;
+CREATE TRIGGER update_delivery_partners_updated_at
     BEFORE UPDATE ON public.delivery_partners
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
-CREATE TRIGGER IF NOT EXISTS update_orders_updated_at
+DROP TRIGGER IF EXISTS update_orders_updated_at ON public.orders;
+CREATE TRIGGER update_orders_updated_at
     BEFORE UPDATE ON public.orders
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 /* Auth signup trigger: auto-assign customer role and profile */
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-    AFTER INSERT ON auth.users
-    FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+/* MOVED TO 20260123000002_auth_user_trigger.sql to avoid dependency issues */
 
 /* Order status enforcement trigger */
-DROP TRIGGER IF EXISTS enforce_order_status_trigger ON public.orders;
-CREATE TRIGGER enforce_order_status_trigger
-BEFORE UPDATE ON public.orders
-FOR EACH ROW
-EXECUTE FUNCTION public.enforce_order_status();
+/* MOVED TO 20260123000003_order_status_trigger.sql to avoid dependency issues */
 
 /* Delivery location security trigger */
-DROP TRIGGER IF EXISTS enforce_delivery_location_security_trigger ON public.delivery_partners;
-CREATE TRIGGER enforce_delivery_location_security_trigger
-BEFORE UPDATE ON public.delivery_partners
-FOR EACH ROW
-EXECUTE FUNCTION public.enforce_delivery_location_security();
+/* MOVED TO 20260123000003_order_status_trigger.sql to avoid dependency issues */
 
 /* Seed default city and admin whitelist */
 DO $$

@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { MapPin, Search, User, Menu, X, LogOut, ChefHat, Bike, Shield } from "lucide-react";
 import { useState } from "react";
 import { AnimatedButton } from "../ui/AnimatedButton";
+import { NotificationBell } from "../ui/notifications";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import CartSheet from "../cart/CartSheet";
