@@ -11,6 +11,7 @@ import { AppIntro } from "@/components/intro/AppIntro";
 import { AnimatePresence, motion } from "framer-motion";
 import { supabaseConfigured } from "@/integrations/supabase/client";
 import { ConfigError } from "@/components/system/ConfigError";
+import { ConnectionStatus } from "@/components/system/ConnectionStatus";
 
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
@@ -80,6 +81,7 @@ const App = () => {
           <TooltipProvider>
             <Toaster />
             <Sonner />
+            <ConnectionStatus />
             <AnimatePresence mode="wait">
               {showIntro ? (
                 <AppIntro key="intro" onComplete={handleIntroComplete} />

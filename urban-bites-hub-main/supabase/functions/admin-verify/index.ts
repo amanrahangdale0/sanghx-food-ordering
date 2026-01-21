@@ -61,11 +61,11 @@ async function logAdminAction(
   }
 }
 
-async function sendOtpEmail(email: string, code: string): Promise<void> {
+async function sendOtpEmail(email: string, code: string): Promise<boolean> {
   const resendApiKey = Deno.env.get('RESEND_API_KEY');
   if (!resendApiKey) {
     console.warn('RESEND_API_KEY not configured, skipping admin OTP email');
-    return;
+    return false;
   }
 
   const resend = new Resend(resendApiKey);
@@ -98,9 +98,12 @@ async function sendOtpEmail(email: string, code: string): Promise<void> {
 
     if (error) {
       console.error('Failed to send admin OTP email:', error);
+      return false;
     }
+    return true;
   } catch (error) {
     console.error('Error sending admin OTP email:', error);
+    return false;
   }
 }
 
@@ -301,7 +304,9 @@ Deno.serve(async (req) => {
         );
       }
 
-      const numericCode = Math.floor(100000 + Math.random() * 900000);
+      const array = new Uint32Array(1);
+      crypto.getRandomValues(array);
+      const numericCode = (array[0] % 900000) + 100000;
       const code = String(numericCode);
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
@@ -342,7 +347,25 @@ Deno.serve(async (req) => {
         .neq('id', inserted.id);
 
       if (user.email) {
-        await sendOtpEmail(user.email, code);
+        const sent = await sendOtpEmail(user.email, code);
+        if (!sent) {
+          await logSystemError(serviceClient, {
+            source: 'edge:admin-verify',
+            userId: user.id,
+            code: 'ADMIN_OTP_SEND_FAILED',
+            message: 'Failed to send admin OTP email (Resend)',
+            context: { email: user.email },
+          });
+
+          return new Response(
+            JSON.stringify({
+              code: 'EMAIL_SEND_FAILED',
+              message: 'Failed to send verification email. Please contact support.',
+              retryable: true,
+            }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          );
+        }
       }
 
       await logAdminAction(serviceClient, {

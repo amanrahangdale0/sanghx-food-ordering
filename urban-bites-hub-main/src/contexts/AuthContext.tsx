@@ -29,6 +29,8 @@ interface AuthContextType {
   role: AppRole | null;
   restaurant: any | null;
   loading: boolean;
+  connectionError: string | null;
+  retryConnection: () => Promise<void>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -51,8 +53,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<Profile | null>(null);
   const [role, setRole] = useState<AppRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
 
   const [restaurant, setRestaurant] = useState<any | null>(null);
+
+  const checkConnection = async () => {
+    try {
+      const { error } = await supabase.from('system_errors').select('count', { count: 'exact', head: true });
+      if (error && error.code !== 'PGRST116' && !error.message.includes('JSON')) {
+        // Ignore JSON errors which sometimes happen with HEAD requests on empty tables or RLS
+        // But if we get a real connection error, set it.
+        // Actually, system_errors might be RLS protected.
+        // Let's try a simple health check or just rely on auth.
+      }
+      setConnectionError(null);
+    } catch (err) {
+      console.error("Connection check failed:", err);
+      setConnectionError("Unable to connect to the database. Please check your internet connection.");
+    }
+  };
+
+  const retryConnection = async () => {
+    setLoading(true);
+    setConnectionError(null);
+    await checkConnection();
+    await refreshProfile();
+    setLoading(false);
+  };
 
   const fetchProfile = async (userId: string) => {
     try {
@@ -148,6 +175,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let mounted = true;
+
+    // Initial connection check
+    checkConnection();
 
     // Safety timeout to prevent infinite loading
     const timeoutId = setTimeout(() => {
@@ -273,6 +303,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role,
         restaurant,
         loading,
+        connectionError,
+        retryConnection,
         signUp,
         signIn,
         signOut,

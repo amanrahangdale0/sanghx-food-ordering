@@ -106,7 +106,7 @@ const Navbar = () => {
             <CartSheet />
 
             {/* Notifications */}
-            <NotificationBell />
+            {/* <NotificationBell /> */}
 
             {/* Auth - Desktop */}
             {loading ? (
