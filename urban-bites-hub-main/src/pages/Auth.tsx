@@ -160,14 +160,6 @@ const Auth = () => {
         <UtensilsCrossed size={64} />
       </motion.div>
 
-      {/* DEBUG BUTTON */}
-      <button 
-        onClick={testSignup}
-        className="fixed top-4 left-4 z-50 bg-red-600 text-white px-4 py-2 rounded shadow-lg hover:bg-red-700 font-bold"
-      >
-        🧪 TEST AUTH (CONSOLE)
-      </button>
-
       <div className="relative z-10 w-full max-w-md">
         <GlassCard className="overflow-hidden border-white/20">
           {/* Logo */}
@@ -312,7 +304,7 @@ const Auth = () => {
             </button>
           </div>
         </GlassCard>
-      </motion.div>
+      </div>
     </div>
   );
 };
