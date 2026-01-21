@@ -11,21 +11,36 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  -- NOTE: When this trigger runs, it runs with the privileges of the function creator (SECURITY DEFINER).
-  -- We removed the auth.uid() check because it can fail during some signup flows.
-  
-  -- Create default customer role
-  INSERT INTO public.user_roles (user_id, role)
-  VALUES (NEW.id, 'customer');
-  
-  -- Create empty profile
-  INSERT INTO public.profiles (user_id, full_name, phone, email, is_profile_complete)
+  -- Insert profile (Safe Version with explicit columns)
+  INSERT INTO public.profiles (
+    user_id,
+    full_name,
+    email,
+    phone,
+    is_profile_complete,
+    created_at,
+    updated_at
+  )
   VALUES (
-      NEW.id, 
-      COALESCE(NEW.raw_user_meta_data ->> 'full_name', ''),
-      COALESCE(NEW.phone, NEW.raw_user_meta_data ->> 'phone', ''),
-      NEW.email,
-      false
+    NEW.id,
+    COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
+    NEW.email,
+    COALESCE(NEW.phone, NEW.raw_user_meta_data->>'phone', ''),
+    false,
+    now(),
+    now()
+  );
+
+  -- Insert default role (Safe Version with explicit columns)
+  INSERT INTO public.user_roles (
+    user_id,
+    role,
+    created_at
+  )
+  VALUES (
+    NEW.id,
+    'customer'::public.app_role,
+    now()
   );
   
   RETURN NEW;

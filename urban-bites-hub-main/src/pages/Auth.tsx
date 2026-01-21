@@ -147,26 +147,29 @@ const Auth = () => {
       {/* Floating food icons */}
       <motion.div
         className="absolute top-20 left-20 text-primary/20"
-        animate={{ y: [0, -15, 0], rotate: [0, 5, 0] }}
-        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+        animate={{
+          y: [0, -20, 0],
+          rotate: [0, 10, -10, 0],
+        }}
+        transition={{
+          duration: 5,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
       >
-        <UtensilsCrossed size={48} />
-      </motion.div>
-      <motion.div
-        className="absolute bottom-32 right-20 text-accent/30"
-        animate={{ y: [0, -20, 0], rotate: [0, -10, 0] }}
-        transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
-      >
-        <Sparkles size={40} />
+        <UtensilsCrossed size={64} />
       </motion.div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="w-full max-w-md relative z-10"
+      {/* DEBUG BUTTON */}
+      <button 
+        onClick={testSignup}
+        className="fixed top-4 left-4 z-50 bg-red-600 text-white px-4 py-2 rounded shadow-lg hover:bg-red-700 font-bold"
       >
-        <GlassCard className="p-8">
+        🧪 TEST AUTH (CONSOLE)
+      </button>
+
+      <div className="relative z-10 w-full max-w-md">
+        <GlassCard className="overflow-hidden border-white/20">
           {/* Logo */}
           <div className="text-center mb-8">
             <motion.div

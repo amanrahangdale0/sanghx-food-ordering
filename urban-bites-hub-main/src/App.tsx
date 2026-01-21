@@ -15,6 +15,7 @@ import { ConnectionStatus } from "@/components/system/ConnectionStatus";
 
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
+import AuthCallback from "./pages/AuthCallback";
 import CompleteProfile from "./pages/CompleteProfile";
 import About from "./pages/About";
 import Vision from "./pages/Vision";
