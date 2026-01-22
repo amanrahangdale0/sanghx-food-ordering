@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 export interface CartItem {
   id: string;
@@ -23,6 +25,7 @@ interface CartContextType {
   updateNotes: (itemId: string, notes: string) => void;
   clearCart: () => void;
   getItemQuantity: (menuItemId: string) => number;
+  checkAvailability: () => Promise<{ success: boolean; removedItems: string[] }>;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -53,6 +56,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Clear cart and add new item
         setRestaurantId(item.restaurantId);
         setRestaurantName(item.restaurantName);
+        toast.info(`Cart updated to ${item.restaurantName}. Previous items removed.`);
         return [{
           ...item,
           id: crypto.randomUUID(),
@@ -131,6 +135,53 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return item?.quantity || 0;
   }, [items]);
 
+  const checkAvailability = useCallback(async () => {
+    if (items.length === 0) return { success: true, removedItems: [] };
+
+    const menuItemIds = items.map(i => i.menuItemId);
+    const { data: menuItems, error } = await supabase
+      .from('menu_items')
+      .select('id, is_available, status, name')
+      .in('id', menuItemIds);
+
+    if (error) {
+      console.error("Error checking availability:", error);
+      return { success: false, removedItems: [] };
+    }
+
+    const idsToRemove = new Set<string>();
+    const removedNames: string[] = [];
+    const foundMap = new Map(menuItems?.map(i => [i.id, i]));
+
+    items.forEach(item => {
+      const menuItem = foundMap.get(item.menuItemId);
+      if (!menuItem) {
+        idsToRemove.add(item.id);
+        removedNames.push(item.name);
+      } else if (!menuItem.is_available || (menuItem.status && menuItem.status !== 'approved')) {
+        idsToRemove.add(item.id);
+        removedNames.push(item.name);
+      }
+    });
+
+    if (idsToRemove.size > 0) {
+      setItems(prev => {
+        const next = prev.filter(item => !idsToRemove.has(item.id));
+        return next;
+      });
+      
+      // If cart becomes empty (checking against current items length vs removed count)
+      if (items.length === idsToRemove.size) {
+         setRestaurantId(null);
+         setRestaurantName(null);
+      }
+      
+      return { success: true, removedItems: removedNames };
+    }
+
+    return { success: true, removedItems: [] };
+  }, [items]);
+
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const deliveryFee = items.length > 0 ? DELIVERY_FEE : 0;
   const total = subtotal + deliveryFee;
@@ -148,6 +199,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateNotes,
         clearCart,
         getItemQuantity,
+        checkAvailability,
         subtotal,
         deliveryFee,
         total,

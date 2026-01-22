@@ -20,6 +20,7 @@ interface Profile {
   email: string | null;
   avatar_url: string | null;
   is_profile_complete: boolean;
+  role: AppRole;
 }
 
 interface AuthContextType {
@@ -100,76 +101,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const fetchRole = async (userId: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (error) {
-        console.error('Error fetching role:', error);
-        return { role: null, restaurant: null };
-      }
-      
-      const baseRole = data?.role;
-      let detectedRole: AppRole | null = baseRole as AppRole | null;
-      let restaurantData = null;
-
-      // Map strict DB roles to frontend extended roles
-      if (baseRole === 'restaurant_owner' || (!baseRole || baseRole === 'customer')) {
-        const { data: rData, error: rError } = await supabase
-          .from('restaurants')
-          .select('*')
-          .eq('owner_id', userId)
-          .maybeSingle();
-          
-        if (rError) {
-            console.error('Error fetching restaurant data:', rError);
-        }
-
-        if (rData) {
-            restaurantData = rData;
-            if (!rData.is_approved) detectedRole = 'restaurant_pending';
-            else if (!rData.is_active) detectedRole = 'restaurant_suspended';
-            else detectedRole = 'restaurant_active';
-        } else if (baseRole === 'restaurant_owner') {
-             detectedRole = 'restaurant_pending'; // Fallback
-        }
-      }
-
-      if (baseRole === 'delivery_partner') {
-        const { data: partner, error: partnerError } = await supabase
-          .from('delivery_partners')
-          .select('is_approved, is_active')
-          .eq('user_id', userId)
-          .maybeSingle();
-          
-        if (partnerError) {
-             console.error('Error fetching partner data:', partnerError);
-        }
-
-        if (!partner) detectedRole = 'delivery_pending';
-        else if (!partner.is_approved) detectedRole = 'delivery_pending';
-        else if (!partner.is_active) detectedRole = 'delivery_suspended';
-        else detectedRole = 'delivery_active';
-      }
-
-      return { role: detectedRole, restaurant: restaurantData };
-    } catch (err) {
-      console.error('Error in fetchRole:', err);
-      return { role: null, restaurant: null };
-    }
-  };
-
   const refreshProfile = async () => {
     if (user) {
       const profileData = await fetchProfile(user.id);
-      const { role: roleData, restaurant: restaurantData } = await fetchRole(user.id);
       setProfile(profileData);
-      setRole(roleData);
-      setRestaurant(restaurantData);
+      
+      if (profileData?.role) {
+        setRole(profileData.role);
+        
+        // Fetch additional data based on role if needed
+        let restaurantData = null;
+        if (['restaurant_pending', 'restaurant_active', 'restaurant_suspended'].includes(profileData.role)) {
+            const { data: rData } = await supabase
+              .from('restaurants')
+              .select('*')
+              .eq('owner_id', user.id)
+              .maybeSingle();
+            restaurantData = rData;
+        }
+        setRestaurant(restaurantData);
+      } else {
+        setRole('customer');
+        setRestaurant(null);
+      }
     }
   };
 

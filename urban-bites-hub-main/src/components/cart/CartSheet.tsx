@@ -5,17 +5,28 @@ import { Button } from "@/components/ui/button";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 
 interface CartSheetProps {
   trigger?: React.ReactNode;
 }
 
 const CartSheet = ({ trigger }: CartSheetProps) => {
-  const { items, restaurantName, subtotal, deliveryFee, total, itemCount, updateQuantity, removeItem, clearCart } = useCart();
+  const { items, restaurantName, subtotal, deliveryFee, total, itemCount, updateQuantity, removeItem, clearCart, checkAvailability } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      checkAvailability().then(result => {
+        if (result.success && result.removedItems.length > 0) {
+           toast.warning(`Some items were removed because they are no longer available: ${result.removedItems.join(', ')}`);
+        }
+      });
+    }
+  }, [isOpen, checkAvailability]);
 
   const handleCheckout = () => {
     setIsOpen(false);

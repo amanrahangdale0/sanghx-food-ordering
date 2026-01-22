@@ -26,6 +26,7 @@ const CompleteProfile = () => {
   const [formData, setFormData] = useState({
     fullName: '',
     phone: '',
+    gender: '',
     addressLine: '',
     landmark: '',
     city: 'Default City',
@@ -35,6 +36,9 @@ const CompleteProfile = () => {
   const { user, profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  // Progress calculation
+  const progress = step === 1 ? 40 : step === 2 ? 70 : 100;
 
   useEffect(() => {
     if (!user) {
@@ -50,14 +54,69 @@ const CompleteProfile = () => {
         ...prev,
         fullName: profile.full_name || '',
         phone: profile.phone || '',
+        // gender: profile.gender || '', // Assuming gender might be in profile types later
       }));
     }
   }, [user, profile, navigate]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: '' }));
+  };
+
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      toast({
+        title: "Error",
+        description: "Geolocation is not supported by your browser",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
+          );
+          const data = await response.json();
+          
+          if (data && data.display_name) {
+            setFormData((prev) => ({
+              ...prev,
+              addressLine: data.display_name,
+              city: data.address?.city || data.address?.town || data.address?.village || prev.city,
+            }));
+            toast({
+              title: "Location detected",
+              description: "Address updated successfully",
+            });
+          }
+        } catch (error) {
+          console.error("Error fetching address:", error);
+          toast({
+            title: "Error",
+            description: "Could not fetch address details",
+            variant: "destructive",
+          });
+        } finally {
+          setLoading(false);
+        }
+      },
+      (error) => {
+        console.error("Geolocation error:", error);
+        setLoading(false);
+        toast({
+          title: "Location Error",
+          description: "Please enable location services to use this feature",
+          variant: "destructive",
+        });
+      }
+    );
   };
 
   const handleNext = () => {
@@ -75,6 +134,11 @@ const CompleteProfile = () => {
           }
         });
         setErrors(fieldErrors);
+        return;
+      }
+      
+      if (!formData.gender) {
+        setErrors(prev => ({ ...prev, gender: "Please select your gender" }));
         return;
       }
     }
@@ -106,6 +170,7 @@ const CompleteProfile = () => {
         .update({
           full_name: formData.fullName,
           phone: formData.phone,
+          gender: formData.gender, // Now supported by migration
           is_profile_complete: true,
         })
         .eq('user_id', user!.id);
@@ -293,6 +358,16 @@ const CompleteProfile = () => {
                       placeholder="House no., Street, Area..."
                       className="pl-11 min-h-[80px] bg-background/50 border-border/50 focus:border-primary resize-none"
                     />
+                  </div>
+                  <div className="mt-2 flex justify-end">
+                    <button 
+                        type="button" 
+                        onClick={handleUseLocation}
+                        className="text-xs text-primary hover:underline flex items-center gap-1"
+                    >
+                        <MapPin className="w-3 h-3" />
+                        Use Current Location
+                    </button>
                   </div>
                   {errors.addressLine && (
                     <p className="text-destructive text-sm mt-1">{errors.addressLine}</p>

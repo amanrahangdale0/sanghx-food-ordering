@@ -22,6 +22,7 @@ interface MenuItem {
   price: number;
   image_url: string | null;
   is_available: boolean;
+  status: 'pending' | 'approved' | 'rejected';
   category_id: string;
   menu_categories?: { name: string };
 }
@@ -227,7 +228,7 @@ export const RestaurantMenu: React.FC<RestaurantMenuProps> = ({ restaurant }) =>
             .insert(itemData);
     
           if (insertError) throw insertError;
-          toast({ title: "Menu item added successfully" });
+          toast({ title: "Menu item submitted for approval", description: "An admin will review your item shortly." });
       }
 
       setIsDialogOpen(false);
@@ -367,6 +368,11 @@ export const RestaurantMenu: React.FC<RestaurantMenuProps> = ({ restaurant }) =>
                                 <ImageIcon className="w-10 h-10 opacity-20" />
                             </div>
                         )}
+                        <div className="absolute top-2 right-2">
+                           {item.status === 'pending' && <span className="bg-yellow-500/90 text-white px-2 py-0.5 rounded text-xs font-bold uppercase shadow-sm">Pending</span>}
+                           {item.status === 'approved' && <span className="bg-green-500/90 text-white px-2 py-0.5 rounded text-xs font-bold uppercase shadow-sm">Approved</span>}
+                           {item.status === 'rejected' && <span className="bg-red-500/90 text-white px-2 py-0.5 rounded text-xs font-bold uppercase shadow-sm">Rejected</span>}
+                        </div>
                         {!item.is_available && (
                             <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
                                 <span className="bg-background/80 text-foreground px-3 py-1 rounded-full text-sm font-medium">Unavailable</span>

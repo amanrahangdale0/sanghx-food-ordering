@@ -1,9 +1,10 @@
 import { motion } from "framer-motion";
-import { Clock, MapPin, Star, Heart, Leaf } from "lucide-react";
+import { Clock, MapPin, Star, Heart, Leaf, Store, ShoppingBasket } from "lucide-react";
 import { GlassCard } from "../ui/GlassCard";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
-const restaurants = [
+const staticRestaurants = [
   {
     id: 1,
     name: "The Italian Kitchen",
@@ -15,6 +16,7 @@ const restaurants = [
     distance: "1.2 km",
     isVeg: false,
     featured: true,
+    isOpen: true,
   },
   {
     id: 2,
@@ -27,6 +29,7 @@ const restaurants = [
     distance: "2.1 km",
     isVeg: true,
     featured: true,
+    isOpen: true,
   },
   {
     id: 3,
@@ -39,6 +42,7 @@ const restaurants = [
     distance: "0.8 km",
     isVeg: false,
     featured: false,
+    isOpen: false,
   },
   {
     id: 4,
@@ -51,6 +55,7 @@ const restaurants = [
     distance: "1.5 km",
     isVeg: true,
     featured: false,
+    isOpen: true,
   },
   {
     id: 5,
@@ -63,6 +68,7 @@ const restaurants = [
     distance: "1.8 km",
     isVeg: false,
     featured: true,
+    isOpen: true,
   },
   {
     id: 6,
@@ -75,6 +81,49 @@ const restaurants = [
     distance: "2.4 km",
     isVeg: false,
     featured: false,
+    isOpen: true,
+  },
+];
+
+const groceryStores = [
+  {
+    id: 101,
+    name: "Fresh Mart",
+    cuisine: "Fruits • Vegetables • Dairy",
+    image: "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&h=300&fit=crop",
+    rating: 4.5,
+    reviews: 120,
+    deliveryTime: "15-25",
+    distance: "0.5 km",
+    isVeg: true,
+    featured: true,
+    isOpen: true,
+  },
+  {
+    id: 102,
+    name: "Daily Essentials",
+    cuisine: "Groceries • Snacks • Drinks",
+    image: "https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=400&h=300&fit=crop",
+    rating: 4.2,
+    reviews: 85,
+    deliveryTime: "20-30",
+    distance: "1.0 km",
+    isVeg: true,
+    featured: false,
+    isOpen: true,
+  },
+  {
+    id: 103,
+    name: "Organic Harvest",
+    cuisine: "Organic • Healthy • Farm Fresh",
+    image: "https://images.unsplash.com/photo-1610348725531-843dff563e2c?w=400&h=300&fit=crop",
+    rating: 4.8,
+    reviews: 156,
+    deliveryTime: "25-35",
+    distance: "2.2 km",
+    isVeg: true,
+    featured: true,
+    isOpen: false,
   },
 ];
 
@@ -93,18 +142,18 @@ const item = {
   show: { opacity: 1, y: 0 },
 };
 
-const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) => {
+const RestaurantCard = ({ restaurant }: { restaurant: any }) => {
   const [isLiked, setIsLiked] = useState(false);
 
   return (
     <motion.div variants={item}>
-      <GlassCard hover className="overflow-hidden group">
+      <GlassCard hover className="overflow-hidden group h-full flex flex-col">
         {/* Image Container */}
-        <div className="relative h-48 overflow-hidden">
+        <div className="relative h-48 overflow-hidden shrink-0">
           <motion.img
             src={restaurant.image}
             alt={restaurant.name}
-            className="w-full h-full object-cover"
+            className={`w-full h-full object-cover ${!restaurant.isOpen ? 'grayscale' : ''}`}
             whileHover={{ scale: 1.1 }}
             transition={{ duration: 0.4 }}
           />
@@ -112,8 +161,17 @@ const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) =
           {/* Overlay Gradient */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
           
+          {/* Status Badge (Closed) */}
+          {!restaurant.isOpen && (
+             <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
+                <span className="bg-red-500/90 text-white px-4 py-2 rounded-full font-bold text-sm border border-white/20">
+                  Closed Now
+                </span>
+             </div>
+          )}
+
           {/* Featured Badge */}
-          {restaurant.featured && (
+          {restaurant.featured && restaurant.isOpen && (
             <motion.div
               initial={{ x: -20, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
@@ -128,7 +186,10 @@ const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) =
             className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center"
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
-            onClick={() => setIsLiked(!isLiked)}
+            onClick={(e) => {
+                e.preventDefault();
+                setIsLiked(!isLiked);
+            }}
           >
             <Heart
               className={`w-5 h-5 transition-colors ${
@@ -152,9 +213,9 @@ const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) =
         </div>
 
         {/* Content */}
-        <div className="p-4">
+        <div className="p-4 flex flex-col flex-grow">
           <div className="flex items-start justify-between gap-2 mb-2">
-            <h3 className="font-display text-lg font-bold group-hover:text-primary transition-colors">
+            <h3 className="font-display text-lg font-bold group-hover:text-primary transition-colors line-clamp-1">
               {restaurant.name}
             </h3>
             <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-green-500/10 text-green-600 shrink-0">
@@ -163,11 +224,11 @@ const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) =
             </div>
           </div>
 
-          <p className="text-sm text-muted-foreground mb-3">
+          <p className="text-sm text-muted-foreground mb-3 line-clamp-1">
             {restaurant.cuisine}
           </p>
 
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-4 text-xs text-muted-foreground mt-auto">
             <div className="flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5" />
               <span>{restaurant.distance}</span>
@@ -183,6 +244,19 @@ const RestaurantCard = ({ restaurant }: { restaurant: typeof restaurants[0] }) =
 };
 
 const RestaurantsSection = () => {
+  const [activeTab, setActiveTab] = useState<"restaurants" | "grocery">("restaurants");
+  const [activeFilter, setActiveFilter] = useState("All");
+
+  const currentData = activeTab === "restaurants" ? restaurants : groceryStores;
+  const filteredData = currentData.filter(item => {
+      if (activeFilter === "All") return true;
+      if (activeFilter === "Rating 4.5+") return item.rating >= 4.5;
+      if (activeFilter === "Fast Delivery") return parseInt(item.deliveryTime.split('-')[0]) < 25;
+      if (activeFilter === "Pure Veg") return item.isVeg;
+      if (activeFilter === "Open Now") return item.isOpen;
+      return true;
+  });
+
   return (
     <section className="py-16 px-4 bg-muted/30">
       <div className="max-w-7xl mx-auto">
@@ -192,22 +266,47 @@ const RestaurantsSection = () => {
           viewport={{ once: true }}
           className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
         >
-          <div>
-            <h2 className="font-display text-3xl md:text-4xl font-bold mb-2">
-              Popular <span className="gradient-text">Restaurants</span>
-            </h2>
-            <p className="text-muted-foreground">
-              Top-rated restaurants near you
-            </p>
+          <div className="flex flex-col gap-4">
+             {/* Main Toggle */}
+             <div className="flex p-1 bg-background border border-border rounded-full w-fit">
+                <button
+                    onClick={() => setActiveTab("restaurants")}
+                    className={`flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-all ${
+                        activeTab === "restaurants" ? "bg-primary text-primary-foreground shadow-md" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                >
+                    <Store className="w-4 h-4" />
+                    Restaurants
+                </button>
+                <button
+                    onClick={() => setActiveTab("grocery")}
+                    className={`flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-all ${
+                        activeTab === "grocery" ? "bg-green-600 text-white shadow-md" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                >
+                    <ShoppingBasket className="w-4 h-4" />
+                    Grocery
+                </button>
+             </div>
+
+            <div>
+                <h2 className="font-display text-3xl md:text-4xl font-bold mb-2">
+                Popular <span className="gradient-text">{activeTab === "restaurants" ? "Restaurants" : "Grocery Stores"}</span>
+                </h2>
+                <p className="text-muted-foreground">
+                Top-rated {activeTab === "restaurants" ? "dining spots" : "grocery markets"} near you
+                </p>
+            </div>
           </div>
 
           {/* Filter Pills */}
           <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-            {["All", "Rating 4.5+", "Fast Delivery", "Pure Veg"].map((filter, idx) => (
+            {["All", "Open Now", "Rating 4.5+", "Fast Delivery", "Pure Veg"].map((filter) => (
               <motion.button
                 key={filter}
+                onClick={() => setActiveFilter(filter)}
                 className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
-                  idx === 0
+                  activeFilter === filter
                     ? "gradient-bg text-primary-foreground shadow-glow"
                     : "bg-background border border-border hover:border-primary hover:text-primary"
                 }`}
@@ -221,13 +320,13 @@ const RestaurantsSection = () => {
         </motion.div>
 
         <motion.div
+          key={activeTab + activeFilter} // Re-animate on change
           variants={container}
           initial="hidden"
-          whileInView="show"
-          viewport={{ once: true }}
+          animate="show"
           className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"
         >
-          {restaurants.map((restaurant) => (
+          {filteredData.map((restaurant) => (
             <RestaurantCard key={restaurant.id} restaurant={restaurant} />
           ))}
         </motion.div>
@@ -244,7 +343,7 @@ const RestaurantsSection = () => {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
           >
-            View All Restaurants
+            View All {activeTab === "restaurants" ? "Restaurants" : "Stores"}
           </motion.button>
         </motion.div>
       </div>

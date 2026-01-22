@@ -1,12 +1,11 @@
 -- FINAL REBUILD: Secure Auth Flow
--- Run this ONLY if the "Drop Trigger" test passed (meaning Signup worked).
 -- This script rebuilds the entire auth logic from scratch with correct permissions.
 
--- 1. CLEANUP (Just in case)
+-- 1. CLEANUP
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 DROP FUNCTION IF EXISTS public.handle_new_user();
 
--- 2. CREATE FUNCTION (Bulletproof Version)
+-- 2. CREATE FUNCTION
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -35,23 +34,20 @@ BEGIN
   );
 
   -- Insert user_role with explicit cast
-  INSERT INTO public.user_roles (
-    user_id,
-    role,
-    created_at
-  )
-  VALUES (
-    NEW.id,
-    'customer'::public.app_role,
-    now()
-  );
+  -- Admin Allowlist Logic
+  IF NEW.email IN ('admin@urbanbites.com', 'superadmin@gmail.com') THEN
+    INSERT INTO public.user_roles (user_id, role, created_at)
+    VALUES (NEW.id, 'admin'::public.app_role, now());
+  ELSE
+    INSERT INTO public.user_roles (user_id, role, created_at)
+    VALUES (NEW.id, 'customer'::public.app_role, now());
+  END IF;
 
   RETURN NEW;
 END;
 $$;
 
--- 3. PERMISSIONS (Crucial Step often missed)
--- Ensure the auth system can actually execute this function
+-- 3. PERMISSIONS
 GRANT EXECUTE ON FUNCTION public.handle_new_user() TO postgres;
 GRANT EXECUTE ON FUNCTION public.handle_new_user() TO anon;
 GRANT EXECUTE ON FUNCTION public.handle_new_user() TO authenticated;
@@ -79,6 +75,12 @@ WITH CHECK (auth.uid() = user_id);
 DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
 CREATE POLICY "Users can view own profile"
 ON public.profiles FOR SELECT
+TO authenticated
+USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
+CREATE POLICY "Users can update own profile"
+ON public.profiles FOR UPDATE
 TO authenticated
 USING (auth.uid() = user_id);
 

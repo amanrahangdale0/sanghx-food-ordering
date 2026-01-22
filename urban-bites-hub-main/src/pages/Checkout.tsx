@@ -24,7 +24,7 @@ interface Address {
 const Checkout = () => {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
-  const { items, restaurantId, restaurantName, subtotal, deliveryFee, total, clearCart } = useCart();
+  const { items, restaurantId, restaurantName, subtotal, deliveryFee, total, clearCart, checkAvailability } = useCart();
   
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
@@ -32,6 +32,14 @@ const Checkout = () => {
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'manual'>('cod');
   const [loading, setLoading] = useState(true);
   const [placing, setPlacing] = useState(false);
+
+  useEffect(() => {
+    checkAvailability().then(result => {
+      if (result.success && result.removedItems.length > 0) {
+         toast.warning(`Some items were removed because they are no longer available: ${result.removedItems.join(', ')}`);
+      }
+    });
+  }, [checkAvailability]);
 
   useEffect(() => {
     if (!user) {
@@ -80,6 +88,14 @@ const Checkout = () => {
     
     if (placing) return;
     setPlacing(true);
+    
+    // Final availability check before placing order
+    const availability = await checkAvailability();
+    if (!availability.success || availability.removedItems.length > 0) {
+      toast.error(`Order cannot be placed. Some items are no longer available: ${availability.removedItems.join(', ')}`);
+      setPlacing(false);
+      return;
+    }
     
     try {
       const idempotencyKey = crypto.randomUUID();

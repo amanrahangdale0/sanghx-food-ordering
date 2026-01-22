@@ -9,7 +9,9 @@ import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AdminManagement } from '@/components/admin/AdminManagement';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { MenuApprovals } from '@/components/admin/MenuApprovals';
+import FinancePanel from '@/components/admin/FinancePanel';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { Button } from '@/components/ui/button';
 
 const AdminDashboard = () => {
@@ -33,6 +35,10 @@ const AdminDashboard = () => {
     revenueToday: 0,
     revenueWeek: 0,
     dailyStats: [] as any[]
+  });
+  const [analytics, setAnalytics] = useState({
+    ordersByHour: [],
+    restaurantShare: []
   });
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -69,7 +75,8 @@ const AdminDashboard = () => {
       
       // Use RPC for aggregated stats
       const { data: adminStats, error: adminStatsError } = await supabase.rpc('get_admin_stats');
-      
+      const { data: analyticsData } = await supabase.rpc('get_analytics_stats');
+
       const { count: orderCount } = await supabase
         .from('orders')
         .select('*', { count: 'exact', head: true });
@@ -152,6 +159,12 @@ const AdminDashboard = () => {
         revenueWeek: adminStats?.revenue_week || 0,
         dailyStats: adminStats?.daily_stats || []
       });
+      if (analyticsData) {
+        setAnalytics({
+          ordersByHour: analyticsData.orders_by_hour || [],
+          restaurantShare: analyticsData.restaurant_share || []
+        });
+      }
       setErrors(errorSummary || []);
     } catch (err) {
       console.error('Error fetching admin data:', err);
@@ -296,12 +309,14 @@ const AdminDashboard = () => {
               </ResponsiveContainer>
             </div>
           </GlassCard>
+        </div>
 
-          <GlassCard className="p-6">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 mb-8">
+          <GlassCard className="p-6 col-span-1">
             <div className="flex items-center justify-between mb-6">
                <h3 className="text-lg font-semibold flex items-center gap-2">
-                 <Package className="w-5 h-5 text-primary" />
-                 Order Volume (Last 7 Days)
+                 <BarChart2 className="w-5 h-5 text-primary" />
+                 Order Volume (7 Days)
                </h3>
             </div>
             <div className="h-[300px] w-full">
@@ -318,6 +333,57 @@ const AdminDashboard = () => {
               </ResponsiveContainer>
             </div>
           </GlassCard>
+
+          <GlassCard className="p-6 col-span-1">
+            <div className="flex items-center justify-between mb-6">
+               <h3 className="text-lg font-semibold flex items-center gap-2">
+                 <Clock className="w-5 h-5 text-primary" />
+                 Peak Hours
+               </h3>
+            </div>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={analytics.ordersByHour}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis dataKey="hour" fontSize={12} tickFormatter={(h) => `${h}:00`} />
+                  <YAxis fontSize={12} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: 'rgba(255, 255, 255, 0.9)', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
+                  />
+                  <Line type="monotone" dataKey="count" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-6 col-span-1">
+            <div className="flex items-center justify-between mb-6">
+               <h3 className="text-lg font-semibold flex items-center gap-2">
+                 <TrendingUp className="w-5 h-5 text-primary" />
+                 Restaurant Share
+               </h3>
+            </div>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={analytics.restaurantShare}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                  >
+                    {analytics.restaurantShare.map((entry: any, index: number) => (
+                      <Cell key={`cell-${index}`} fill={['#f59e0b', '#3b82f6', '#10b981', '#ec4899', '#8b5cf6'][index % 5]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </GlassCard>
         </div>
 
         <GlassCard className="p-6">
@@ -325,12 +391,20 @@ const AdminDashboard = () => {
             <TabsList className="mb-6">
               <TabsTrigger value="restaurants">Restaurants ({pendingRestaurants.length})</TabsTrigger>
               <TabsTrigger value="partners">Partners ({pendingPartners.length})</TabsTrigger>
+              <TabsTrigger value="menu">Menu Approvals</TabsTrigger>
+              <TabsTrigger value="finance">Finance</TabsTrigger>
               <TabsTrigger value="orders">Orders ({ordersInProgress.length})</TabsTrigger>
               <TabsTrigger value="errors">Errors ({errors.length})</TabsTrigger>
               <TabsTrigger value="admins">Admins</TabsTrigger>
             </TabsList>
             <TabsContent value="admins">
               <AdminManagement />
+            </TabsContent>
+            <TabsContent value="menu">
+              <MenuApprovals />
+            </TabsContent>
+            <TabsContent value="finance">
+              <FinancePanel />
             </TabsContent>
             <TabsContent value="restaurants">
               <div className="space-y-6">
@@ -626,8 +700,33 @@ const AdminDashboard = () => {
                               Cancelling...
                             </>
                           ) : (
-                            'Force Cancel'
+                            'Cancel'
                           )}
+                        </AnimatedButton>
+                        <AnimatedButton
+                          size="sm"
+                          variant="primary"
+                          disabled={orderActionId === o.id}
+                          onClick={async () => {
+                            setOrderActionId(o.id);
+                            try {
+                               const { error } = await supabase
+                                 .from('orders')
+                                 .update({ status: 'delivered', delivered_at: new Date().toISOString() })
+                                 .eq('id', o.id);
+
+                               if (error) throw error;
+                               toast({ title: 'Order marked as delivered' });
+                               fetchData();
+                            } catch (err) {
+                               console.error('Error updating order:', err);
+                               toast({ title: 'Failed to update order', variant: 'destructive' });
+                            } finally {
+                               setOrderActionId(null);
+                            }
+                          }}
+                        >
+                          Mark Delivered
                         </AnimatedButton>
                       </div>
                     </div>

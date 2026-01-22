@@ -106,6 +106,7 @@ const Restaurant = () => {
         .select('*')
         .eq('restaurant_id', id)
         .eq('is_available', true)
+        .eq('status', 'approved')
         .order('sort_order');
       
       setMenuItems(menuData || []);

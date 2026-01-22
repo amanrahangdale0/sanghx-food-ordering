@@ -3,8 +3,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AppIntro } from "@/components/intro/AppIntro";
@@ -42,12 +42,10 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-const App = () => {
+const AppContent = () => {
   const [showIntro, setShowIntro] = useState(false);
-
-  if (!supabaseConfigured) {
-    return <ConfigError />;
-  }
+  const { user, loading } = useAuth();
+  const navigate = useNavigate();
 
   useEffect(() => {
     // Check if intro has been seen
@@ -58,10 +56,6 @@ const App = () => {
       }
     } catch (e) {
       console.warn("LocalStorage access denied, skipping intro check:", e);
-      // Fallback: Show intro or skip? 
-      // Safer to skip intro if we can't remember it, to avoid annoyance? 
-      // Or show it once per session? 
-      // Let's default to NOT showing if storage fails, to be safe.
       setShowIntro(false);
     }
   }, []);
@@ -73,71 +67,182 @@ const App = () => {
       console.warn("LocalStorage write failed:", e);
     }
     setShowIntro(false);
+    
+    // User Requirement: "If !session → Redirect to Login Else → Home"
+    if (!user) {
+      navigate('/login');
+    }
   };
+
+  if (showIntro) {
+    return <AppIntro key="intro" onComplete={handleIntroComplete} />;
+  }
+
+  return (
+    <motion.div
+      key="app"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.5 }}
+    >
+      <Routes>
+        <Route path="/" element={<Index />} />
+        <Route path="/auth" element={<Auth />} />
+        <Route path="/login" element={<Auth />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        
+        {/* Protected Routes */}
+        <Route
+          path="/complete-profile"
+          element={
+            <ProtectedRoute requireProfile={false}>
+              <CompleteProfile />
+            </ProtectedRoute>
+          }
+        />
+        
+        {/* Customer Routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <CustomerDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurants"
+          element={
+            <ProtectedRoute>
+              <RestaurantsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <ProtectedRoute>
+              <OrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurant/:id"
+          element={
+            <ProtectedRoute>
+              <Restaurant />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout"
+          element={
+            <ProtectedRoute>
+              <Checkout />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/track-order/:orderId"
+          element={
+            <ProtectedRoute>
+              <OrderTracking />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Restaurant Routes */}
+        <Route
+          path="/restaurant/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['restaurant', 'admin']}>
+              <RestaurantDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/register-restaurant"
+          element={
+            <ProtectedRoute>
+              <RegisterRestaurant />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Delivery Routes */}
+        <Route
+          path="/delivery/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['delivery', 'admin']}>
+              <DeliveryDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/register-delivery"
+          element={
+            <ProtectedRoute>
+              <RegisterDelivery />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin Routes */}
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/verify"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminVerify />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Public Pages */}
+        <Route path="/about" element={<About />} />
+        <Route path="/vision" element={<Vision />} />
+        <Route path="/how-it-works" element={<HowItWorks />} />
+        <Route path="/careers" element={<Careers />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/safety" element={<Safety />} />
+        <Route path="/refund-policy" element={<RefundPolicy />} />
+        
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </motion.div>
+  );
+};
+
+const App = () => {
+  if (!supabaseConfigured) {
+    return <ConfigError />;
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <CartProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <ConnectionStatus />
-            <AnimatePresence mode="wait">
-              {showIntro ? (
-                <AppIntro key="intro" onComplete={handleIntroComplete} />
-              ) : (
-                <motion.div
-                  key="app"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <BrowserRouter>
-                    <Routes>
-                      <Route path="/" element={<Index />} />
-                      <Route path="/auth" element={<Auth />} />
-                      <Route path="/login" element={<Auth />} />
-                      <Route path="/complete-profile" element={<ProtectedRoute requireProfile={false}><CompleteProfile /></ProtectedRoute>} />
-                      <Route path="/about" element={<About />} />
-                      <Route path="/vision" element={<Vision />} />
-                      <Route path="/how-it-works" element={<HowItWorks />} />
-                      <Route path="/careers" element={<Careers />} />
-                      <Route path="/contact" element={<Contact />} />
-                      <Route path="/legal/terms" element={<Terms />} />
-                      <Route path="/legal/privacy" element={<Privacy />} />
-                      <Route path="/legal/safety" element={<Safety />} />
-                      <Route path="/restaurants" element={<ProtectedRoute><RestaurantsPage /></ProtectedRoute>} />
-                      <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
-                      <Route path="/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
-                      <Route path="/restaurant/dashboard" element={<ProtectedRoute allowedRoles={['restaurant_pending', 'restaurant_active']}><RestaurantDashboard /></ProtectedRoute>} />
-                      <Route path="/restaurant/:id" element={<ProtectedRoute><Restaurant /></ProtectedRoute>} />
-                      <Route path="/delivery" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
-                      <Route path="/partner/dashboard" element={<ProtectedRoute allowedRoles={['delivery_pending', 'delivery_active']}><DeliveryDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/verify" element={<ProtectedRoute allowedRoles={['admin']} requireAdminVerification={false}><AdminVerify /></ProtectedRoute>} />
-                      <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/restaurants" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/partners" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/orders" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/errors" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/admin/settings" element={<ProtectedRoute allowedRoles={['admin']}><AdminDashboard /></ProtectedRoute>} />
-                      <Route path="/register/restaurant" element={<ProtectedRoute><RegisterRestaurant /></ProtectedRoute>} />
-                      <Route path="/register/delivery" element={<ProtectedRoute><RegisterDelivery /></ProtectedRoute>} />
-                      <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
-                      <Route path="/order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
-                      <Route path="/track-order/:id" element={<ProtectedRoute><OrderTracking /></ProtectedRoute>} />
-                      <Route path="/terms" element={<Terms />} />
-                      <Route path="/privacy" element={<Privacy />} />
-                      <Route path="/refund-policy" element={<RefundPolicy />} />
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </BrowserRouter>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </TooltipProvider>
-        </CartProvider>
-      </AuthProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <CartProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <ConnectionStatus />
+              <AnimatePresence mode="wait">
+                <AppContent />
+              </AnimatePresence>
+            </TooltipProvider>
+          </CartProvider>
+        </AuthProvider>
+      </BrowserRouter>
     </QueryClientProvider>
   );
 };
