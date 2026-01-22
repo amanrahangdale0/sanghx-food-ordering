@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AdminManagement } from '@/components/admin/AdminManagement';
 import { MenuApprovals } from '@/components/admin/MenuApprovals';
+import LiveOrderMap from '@/components/admin/LiveOrderMap';
 import FinancePanel from '@/components/admin/FinancePanel';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { Button } from '@/components/ui/button';
@@ -595,6 +596,9 @@ const AdminDashboard = () => {
               </div>
             </TabsContent>
             <TabsContent value="orders">
+              <div className="mb-6">
+                <LiveOrderMap />
+              </div>
               {ordersInProgress.length === 0 ? (
                 <p className="text-center py-12 text-muted-foreground">No active orders in progress</p>
               ) : (

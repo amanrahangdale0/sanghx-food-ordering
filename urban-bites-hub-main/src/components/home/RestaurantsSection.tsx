@@ -247,7 +247,7 @@ const RestaurantsSection = () => {
   const [activeTab, setActiveTab] = useState<"restaurants" | "grocery">("restaurants");
   const [activeFilter, setActiveFilter] = useState("All");
 
-  const currentData = activeTab === "restaurants" ? restaurants : groceryStores;
+  const currentData = activeTab === "restaurants" ? staticRestaurants : groceryStores;
   const filteredData = currentData.filter(item => {
       if (activeFilter === "All") return true;
       if (activeFilter === "Rating 4.5+") return item.rating >= 4.5;
