@@ -24,6 +24,9 @@ interface Profile {
   avatar_url: string | null;
   is_profile_complete: boolean;
   role: AppRole;
+  // Optional fields used by onboarding
+  gender?: string | null;
+  notifications_opt_in?: boolean | null;
 }
 
 interface AuthContextType {
@@ -136,68 +139,67 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let mounted = true;
 
-    // Initial connection check
+    // Initial connection check (best-effort; failures are surfaced via ConnectionStatus)
     checkConnection();
 
-    // Safety timeout to prevent infinite loading
+    // Safety timeout to prevent infinite loading if auth events never fire
     const timeoutId = setTimeout(() => {
-      if (mounted && loading) {
+      if (mounted) {
         console.warn("Auth loading timed out, forcing completion");
         setLoading(false);
       }
     }, 10000); // 10 seconds timeout
 
-    // Set up auth state listener FIRST
+    // Set up auth state listener FIRST – this is the single source of truth
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, currentSession) => {
+      async (_event, currentSession) => {
         if (!mounted) return;
-        
+
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
 
         if (currentSession?.user) {
           try {
             const profileData = await fetchProfile(currentSession.user.id);
-            const { role: roleData, restaurant: restaurantData } = await fetchUserRoleAndRestaurant(currentSession.user.id, profileData?.role);
-            
-            if (mounted) {
-              setProfile(profileData);
-              setRole(roleData);
-              setRestaurant(restaurantData);
-            }
+            const { role: roleData, restaurant: restaurantData } = await fetchUserRoleAndRestaurant(
+              currentSession.user.id,
+              profileData?.role
+            );
+
+            if (!mounted) return;
+            setProfile(profileData);
+            setRole(roleData);
+            setRestaurant(restaurantData);
           } catch (e) {
             console.error("Error updating auth state:", e);
           } finally {
             if (mounted) setLoading(false);
           }
         } else {
-          if (mounted) {
-            setProfile(null);
-            setRole(null);
-            setRestaurant(null);
-            setLoading(false);
-          }
+          if (!mounted) return;
+          setProfile(null);
+          setRole(null);
+          setRestaurant(null);
+          setLoading(false);
         }
       }
     );
 
-    // THEN check for existing session
-    supabase.auth.getSession().then(async ({ data: { session: existingSession } }) => {
-      if (!mounted) return;
-      // If onAuthStateChange already fired and set loading to false, we can skip or re-verify
-      // But typically onAuthStateChange fires on mount too.
-      // We'll let onAuthStateChange handle the main logic to avoid race conditions, 
-      // but ensure we handle the "no session" case if onAuthStateChange doesn't fire immediately.
-      
-      if (!existingSession) {
-          // If no session, onAuthStateChange(SIGNED_OUT) might have fired or will fire.
-          // We can ensure loading is false here just in case.
-           if (loading) setLoading(false);
-      }
-    }).catch((err) => {
-      console.error('Error checking session:', err);
-      if (mounted) setLoading(false);
-    });
+    // THEN check for existing session as a fallback only
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: existingSession } }) => {
+        if (!mounted) return;
+        if (!existingSession) {
+          // If there is truly no session and onAuthStateChange did not already resolve loading,
+          // ensure the UI is unblocked.
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        console.error('Error checking session:', err);
+        if (mounted) setLoading(false);
+      });
 
     return () => {
       mounted = false;

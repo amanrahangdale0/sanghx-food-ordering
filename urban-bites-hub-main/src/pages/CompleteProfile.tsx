@@ -18,6 +18,7 @@ const profileSchema = z.object({
   addressLine: z.string().min(5, 'Please enter your full address'),
   landmark: z.string().optional(),
   city: z.string().min(2, 'Please enter your city'),
+  notificationsOptIn: z.boolean().optional(),
 });
 
 const CompleteProfile = () => {
@@ -30,6 +31,7 @@ const CompleteProfile = () => {
     addressLine: '',
     landmark: '',
     city: 'Default City',
+    notificationsOptIn: true,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -54,7 +56,11 @@ const CompleteProfile = () => {
         ...prev,
         fullName: profile.full_name || '',
         phone: profile.phone || '',
-        // gender: profile.gender || '', // Assuming gender might be in profile types later
+        gender: profile.gender || '',
+        notificationsOptIn:
+          typeof profile.notifications_opt_in === 'boolean'
+            ? profile.notifications_opt_in
+            : prev.notificationsOptIn,
       }));
     }
   }, [user, profile, navigate]);
@@ -192,6 +198,16 @@ const CompleteProfile = () => {
 
       await refreshProfile();
 
+      // Persist notification preference locally for now so we can honor it in the client
+      try {
+        localStorage.setItem(
+          'notifications_opt_in',
+          formData.notificationsOptIn ? 'true' : 'false',
+        );
+      } catch (err) {
+        console.warn('Failed to persist notification preference:', err);
+      }
+
       toast({
         title: 'Profile complete! 🎉',
         description: 'You can now start ordering delicious food.',
@@ -315,6 +331,63 @@ const CompleteProfile = () => {
                   {errors.phone && (
                     <p className="text-destructive text-sm mt-1">{errors.phone}</p>
                   )}
+                </div>
+
+                {/* Gender selection */}
+                <div>
+                  <Label className="text-foreground font-medium">Gender</Label>
+                  <div className="mt-2 flex gap-2 flex-wrap">
+                    {[
+                      { value: 'female', label: 'Female' },
+                      { value: 'male', label: 'Male' },
+                      { value: 'other', label: 'Other' },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => ({ ...prev, gender: option.value }));
+                          setErrors((prev) => ({ ...prev, gender: '' }));
+                        }}
+                        className={`px-4 py-2 rounded-full text-sm border transition-colors ${
+                          formData.gender === option.value
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-background border-border text-muted-foreground hover:border-primary'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  {errors.gender && (
+                    <p className="text-destructive text-sm mt-1">{errors.gender}</p>
+                  )}
+                </div>
+
+                {/* Notification permission */}
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-muted/40 border border-border/60">
+                  <input
+                    id="notificationsOptIn"
+                    name="notificationsOptIn"
+                    type="checkbox"
+                    checked={formData.notificationsOptIn}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        notificationsOptIn: e.target.checked,
+                      }))
+                    }
+                    className="mt-1 h-4 w-4 rounded border-border"
+                  />
+                  <div>
+                    <Label htmlFor="notificationsOptIn" className="text-foreground font-medium">
+                      Allow order updates & alerts
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      We’ll send important updates about your orders. You can change this later in your account
+                      settings.
+                    </p>
+                  </div>
                 </div>
 
                 <AnimatedButton

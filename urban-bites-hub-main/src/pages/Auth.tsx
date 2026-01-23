@@ -259,6 +259,16 @@ const Auth = () => {
               )}
             </div>
 
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => navigate('/reset-password')}
+                className="text-xs text-primary hover:underline"
+              >
+                Forgot password?
+              </button>
+            </div>
+
             <AnimatedButton
               type="submit"
               variant="primary"

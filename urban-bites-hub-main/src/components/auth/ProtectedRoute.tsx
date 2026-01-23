@@ -6,10 +6,35 @@ import { supabase } from '@/integrations/supabase/client';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  /**
+   * If true (default), user must have a completed profile to access this route.
+   */
   requireProfile?: boolean;
+  /**
+   * Logical roles allowed for this route.
+   *
+   * Supported values:
+   * - 'customer'
+   * - 'restaurant' (covers restaurant_* states)
+   * - 'delivery'   (covers delivery_* states)
+   * - 'admin'
+   */
   allowedRoles?: string[];
+  /**
+   * If true, admin routes must pass OTP / server-side verification.
+   * Defaults to true for extra safety.
+   */
   requireAdminVerification?: boolean;
 }
+
+const mapAppRoleToLogicalRole = (appRole: string | null): 'customer' | 'restaurant' | 'delivery' | 'admin' | null => {
+  if (!appRole) return null;
+  if (appRole === 'customer') return 'customer';
+  if (appRole === 'admin') return 'admin';
+  if (appRole.startsWith('restaurant_')) return 'restaurant';
+  if (appRole.startsWith('delivery_')) return 'delivery';
+  return null;
+};
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
@@ -21,8 +46,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const location = useLocation();
   const [adminVerified, setAdminVerified] = useState<boolean | null>(null);
   const [verifyingAdmin, setVerifyingAdmin] = useState(false);
-   const [needsAdminOtp, setNeedsAdminOtp] = useState(false);
+  const [needsAdminOtp, setNeedsAdminOtp] = useState(false);
 
+  const logicalRole = mapAppRoleToLogicalRole(role);
   const isAdminRoute = !!allowedRoles?.includes('admin');
   const shouldVerifyAdmin = isAdminRoute && requireAdminVerification;
 
@@ -95,7 +121,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   if (isAdminRoute) {
-    if (!role || role !== 'admin') {
+    // Admin routes are strictly locked to admin logical role
+    if (logicalRole !== 'admin') {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background">
           <motion.div
@@ -153,7 +180,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         </div>
       );
     }
-  } else if (allowedRoles && role && !allowedRoles.includes(role)) {
+  } else if (allowedRoles && logicalRole && !allowedRoles.includes(logicalRole)) {
+    // User is authenticated but does not have one of the allowed logical roles for this route
     return <Navigate to="/" replace />;
   }
 

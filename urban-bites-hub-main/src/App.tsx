@@ -28,6 +28,7 @@ import Safety from "./pages/Safety";
 import RefundPolicy from "./pages/RefundPolicy";
 import Checkout from "./pages/Checkout";
 import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import ResetPassword from "./pages/ResetPassword";
 import RestaurantsPage from "./pages/RestaurantsPage";
 import OrdersPage from "./pages/OrdersPage";
 import Restaurant from "./pages/Restaurant";
@@ -50,7 +51,7 @@ const AppContent = () => {
   useEffect(() => {
     // Check if intro has been seen
     try {
-      const hasSeenIntro = localStorage.getItem("sanghx_intro_seen");
+      const hasSeenIntro = localStorage.getItem("hasSeenIntro");
       if (!hasSeenIntro) {
         setShowIntro(true);
       }
@@ -62,7 +63,7 @@ const AppContent = () => {
 
   const handleIntroComplete = () => {
     try {
-      localStorage.setItem("sanghx_intro_seen", "true");
+      localStorage.setItem("hasSeenIntro", "true");
     } catch (e) {
       console.warn("LocalStorage write failed:", e);
     }
@@ -90,6 +91,7 @@ const AppContent = () => {
         <Route path="/auth" element={<Auth />} />
         <Route path="/login" element={<Auth />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         
         {/* Protected Routes */}
         <Route
@@ -169,23 +171,27 @@ const AppContent = () => {
           }
         />
 
-        {/* Delivery Routes */}
-        <Route
-          path="/delivery/dashboard"
-          element={
-            <ProtectedRoute allowedRoles={['delivery', 'admin']}>
-              <DeliveryDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/register-delivery"
-          element={
-            <ProtectedRoute>
-              <RegisterDelivery />
-            </ProtectedRoute>
-          }
-        />
+        {/* Delivery Routes (disabled under current scope) */}
+        {false && (
+          <>
+            <Route
+              path="/delivery/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['delivery', 'admin']}>
+                  <DeliveryDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/register-delivery"
+              element={
+                <ProtectedRoute>
+                  <RegisterDelivery />
+                </ProtectedRoute>
+              }
+            />
+          </>
+        )}
 
         {/* Admin Routes */}
         <Route

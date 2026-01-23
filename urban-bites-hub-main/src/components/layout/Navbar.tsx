@@ -28,14 +28,16 @@ const Navbar = () => {
     if (!role) return '/dashboard';
     if (role === 'admin') return '/admin';
     if (role === 'restaurant_active' || role === 'restaurant_pending') return '/restaurant/dashboard';
-    if (role === 'delivery_active' || role === 'delivery_pending') return '/partner/dashboard';
+    // Delivery app flows are out of scope for the current customer/admin product surface.
+    // Delivery roles, if present, fall back to the standard customer dashboard.
+    if (role === 'delivery_active' || role === 'delivery_pending') return '/dashboard';
     return '/dashboard';
   };
 
   const getRoleIcon = () => {
     if (role === 'admin') return <Shield className="w-4 h-4" />;
     if (role === 'restaurant_active' || role === 'restaurant_pending') return <ChefHat className="w-4 h-4" />;
-    if (role === 'delivery_active' || role === 'delivery_pending') return <Bike className="w-4 h-4" />;
+    // Delivery roles share the generic user icon in this scope
     return <User className="w-4 h-4" />;
   };
 
@@ -43,8 +45,7 @@ const Navbar = () => {
     if (role === 'admin') return 'Admin Dashboard';
     if (role === 'restaurant_active') return 'Restaurant Dashboard';
     if (role === 'restaurant_pending') return 'Restaurant (Pending)';
-    if (role === 'delivery_active') return 'Delivery Dashboard';
-    if (role === 'delivery_pending') return 'Delivery (Pending)';
+    // Delivery roles fall back to generic account label while delivery UI is disabled
     return 'My Account';
   };
 
