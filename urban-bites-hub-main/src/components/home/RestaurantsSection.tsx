@@ -246,6 +246,12 @@ const RestaurantsSection = () => {
   const [activeTab, setActiveTab] = useState<"restaurants" | "grocery">("restaurants");
   const [activeFilter, setActiveFilter] = useState("All");
 
+  // Ensure data is properly defined before use
+  if (!Array.isArray(staticRestaurants) || !Array.isArray(groceryStores)) {
+    console.error("Restaurant data not initialized");
+    return null;
+  }
+
   const currentData = activeTab === "restaurants" ? staticRestaurants : groceryStores;
   const filteredData = currentData.filter(item => {
       if (activeFilter === "All") return true;
