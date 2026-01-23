@@ -111,6 +111,7 @@ const Checkout = () => {
           addressId: selectedAddress,
           customerNotes: customerNotes || undefined,
           idempotencyKey,
+          expectedTotal: total,
         }
       });
 

@@ -183,18 +183,38 @@ const CompleteProfile = () => {
 
       if (profileError) throw profileError;
 
-      // Add address
-      const { error: addressError } = await supabase
+      // Add or update address (idempotent)
+      const { data: existingAddress } = await supabase
         .from('customer_addresses')
-        .insert({
-          user_id: user!.id,
-          address_line: formData.addressLine,
-          landmark: formData.landmark || null,
-          city: formData.city,
-          is_default: true,
-        });
+        .select('id')
+        .eq('user_id', user!.id)
+        .eq('is_default', true)
+        .maybeSingle();
 
-      if (addressError) throw addressError;
+      if (existingAddress) {
+        const { error: addressError } = await supabase
+          .from('customer_addresses')
+          .update({
+            address_line: formData.addressLine,
+            landmark: formData.landmark || null,
+            city: formData.city,
+          })
+          .eq('id', existingAddress.id);
+
+        if (addressError) throw addressError;
+      } else {
+        const { error: addressError } = await supabase
+          .from('customer_addresses')
+          .insert({
+            user_id: user!.id,
+            address_line: formData.addressLine,
+            landmark: formData.landmark || null,
+            city: formData.city,
+            is_default: true,
+          });
+
+        if (addressError) throw addressError;
+      }
 
       await refreshProfile();
 

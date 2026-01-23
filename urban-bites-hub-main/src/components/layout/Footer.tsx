@@ -8,7 +8,6 @@ const Footer = () => {
     { name: "Browse Restaurants", to: "/restaurants" },
     { name: "Customer Login", to: "/auth" },
     { name: "Restaurant Partner Login", to: "/auth?role=restaurant" },
-    { name: "Delivery Partner Login", to: "/auth?role=delivery" },
   ];
 
   const companyLinks = [

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Bell, CheckCircle2, AlertTriangle, Info, XCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,8 @@ const badgeClassesForVariant = (variant: NotificationVariant) => {
 };
 
 export const NotificationBell = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const { toast } = useToast();
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -65,6 +67,9 @@ export const NotificationBell = () => {
       setUnreadCount(count || 0);
     };
     fetchUnread();
+
+    // Check opt-in preference
+    if (profile?.notifications_opt_in === false) return;
 
     // Subscribe to changes
     const channel = realtimeGuard.createChannel(`notifications-bell-${user.id}`, {
@@ -83,8 +88,17 @@ export const NotificationBell = () => {
           table: "notifications",
           filter: `user_id=eq.${user.id}`,
         },
-        () => {
+        (payload) => {
           fetchUnread();
+          // Show in-app alert (toast) for new notifications
+          if (payload.eventType === 'INSERT') {
+             const newNotif = payload.new as NotificationRow;
+             toast({
+               title: newNotif.title,
+               description: newNotif.message,
+               variant: getVariant(newNotif.type) === 'error' ? 'destructive' : 'default',
+             });
+          }
         }
       )
       .subscribe();
@@ -92,7 +106,7 @@ export const NotificationBell = () => {
     return () => {
       realtimeGuard.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, profile, toast]);
 
   if (!user) return null;
 

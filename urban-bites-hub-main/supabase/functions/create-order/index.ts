@@ -483,6 +483,23 @@ Deno.serve(async (req) => {
 
     console.log(`Order calculated - Subtotal: ${subtotal}, Delivery: ${deliveryFee}, Total: ${totalAmount}`);
 
+    // Harden server-side validation: Check against expected total if provided
+    if (expectedTotal !== undefined) {
+      // Allow for small floating point differences (e.g., 0.1)
+      if (Math.abs(totalAmount - expectedTotal) > 1.0) {
+        const code = 'PRICE_MISMATCH';
+        const message = `Order total mismatch. Expected: ${expectedTotal}, Calculated: ${totalAmount}. Prices may have changed.`;
+        return new Response(
+          JSON.stringify({
+            code,
+            message,
+            retryable: false,
+          }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     // 7. Check minimum order amount
     if (restaurant.min_order_amount && subtotal < Number(restaurant.min_order_amount)) {
       const code = 'MIN_ORDER_AMOUNT_NOT_MET';
