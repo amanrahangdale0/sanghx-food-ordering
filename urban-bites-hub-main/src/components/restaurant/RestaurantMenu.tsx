@@ -11,8 +11,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { Database } from '@/integrations/supabase/types';
+
 interface RestaurantMenuProps {
-  restaurant: any;
+  restaurant: Database['public']['Tables']['restaurants']['Row'];
 }
 
 interface MenuItem {

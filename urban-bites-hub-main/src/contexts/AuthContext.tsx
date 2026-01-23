@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { Database } from '@/integrations/supabase/types';
 
 type AppRole =
   | 'customer'
@@ -11,6 +12,8 @@ type AppRole =
   | 'delivery_active'
   | 'delivery_suspended'
   | 'admin';
+
+type Restaurant = Database['public']['Tables']['restaurants']['Row'];
 
 interface Profile {
   id: string;
@@ -28,7 +31,7 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   role: AppRole | null;
-  restaurant: any | null;
+  restaurant: Restaurant | null;
   loading: boolean;
   connectionError: string | null;
   retryConnection: () => Promise<void>;
@@ -56,16 +59,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
-  const [restaurant, setRestaurant] = useState<any | null>(null);
+  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
 
   const checkConnection = async () => {
     try {
       const { error } = await supabase.from('system_errors').select('count', { count: 'exact', head: true });
       if (error && error.code !== 'PGRST116' && !error.message.includes('JSON')) {
         // Ignore JSON errors which sometimes happen with HEAD requests on empty tables or RLS
-        // But if we get a real connection error, set it.
-        // Actually, system_errors might be RLS protected.
-        // Let's try a simple health check or just rely on auth.
       }
       setConnectionError(null);
     } catch (err) {
@@ -101,25 +101,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const fetchUserRoleAndRestaurant = async (userId: string, profileRole?: AppRole) => {
+    let restaurantData: Restaurant | null = null;
+    let roleData: AppRole | null = profileRole || null;
+
+    if (profileRole && ['restaurant_pending', 'restaurant_active', 'restaurant_suspended'].includes(profileRole)) {
+      const { data: rData } = await supabase
+        .from('restaurants')
+        .select('*')
+        .eq('owner_id', userId)
+        .maybeSingle();
+      restaurantData = rData;
+    }
+    
+    return { role: roleData, restaurant: restaurantData };
+  };
+
   const refreshProfile = async () => {
     if (user) {
       const profileData = await fetchProfile(user.id);
       setProfile(profileData);
       
       if (profileData?.role) {
-        setRole(profileData.role);
-        
-        // Fetch additional data based on role if needed
-        let restaurantData = null;
-        if (['restaurant_pending', 'restaurant_active', 'restaurant_suspended'].includes(profileData.role)) {
-            const { data: rData } = await supabase
-              .from('restaurants')
-              .select('*')
-              .eq('owner_id', user.id)
-              .maybeSingle();
-            restaurantData = rData;
-        }
-        setRestaurant(restaurantData);
+        const { role: newRole, restaurant: newRestaurant } = await fetchUserRoleAndRestaurant(user.id, profileData.role);
+        setRole(newRole);
+        setRestaurant(newRestaurant);
       } else {
         setRole('customer');
         setRestaurant(null);
@@ -152,7 +158,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (currentSession?.user) {
           try {
             const profileData = await fetchProfile(currentSession.user.id);
-            const { role: roleData, restaurant: restaurantData } = await fetchRole(currentSession.user.id);
+            const { role: roleData, restaurant: restaurantData } = await fetchUserRoleAndRestaurant(currentSession.user.id, profileData?.role);
             
             if (mounted) {
               setProfile(profileData);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Users, Store, Bike, Package, TrendingUp, ShieldCheck, Clock, CheckCircle, XCircle, Loader2, DollarSign, BarChart2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -14,13 +14,19 @@ import LiveOrderMap from '@/components/admin/LiveOrderMap';
 import FinancePanel from '@/components/admin/FinancePanel';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { Button } from '@/components/ui/button';
+import { Database } from '@/integrations/supabase/types';
+
+type Restaurant = Database['public']['Tables']['restaurants']['Row'];
+type DeliveryPartner = Database['public']['Tables']['delivery_partners']['Row'];
+type Order = Database['public']['Tables']['orders']['Row'];
+type SystemError = Database['public']['Tables']['system_errors']['Row'] & { count?: number; last_seen?: string };
 
 const AdminDashboard = () => {
-  const [pendingRestaurants, setPendingRestaurants] = useState<any[]>([]);
-  const [pendingPartners, setPendingPartners] = useState<any[]>([]);
-  const [ordersInProgress, setOrdersInProgress] = useState<any[]>([]);
-  const [managedRestaurants, setManagedRestaurants] = useState<any[]>([]);
-  const [managedPartners, setManagedPartners] = useState<any[]>([]);
+  const [pendingRestaurants, setPendingRestaurants] = useState<Restaurant[]>([]);
+  const [pendingPartners, setPendingPartners] = useState<DeliveryPartner[]>([]);
+  const [ordersInProgress, setOrdersInProgress] = useState<Pick<Order, 'id' | 'order_number' | 'status' | 'restaurant_id' | 'delivery_partner_id' | 'created_at'>[]>([]);
+  const [managedRestaurants, setManagedRestaurants] = useState<Pick<Restaurant, 'id' | 'name' | 'is_active' | 'is_approved' | 'owner_id' | 'created_at'>[]>([]);
+  const [managedPartners, setManagedPartners] = useState<Pick<DeliveryPartner, 'id' | 'user_id' | 'vehicle_type' | 'vehicle_number' | 'is_active' | 'is_online' | 'is_approved' | 'created_at'>[]>([]);
   const [stats, setStats] = useState({
     totalOrders: 0,
     ordersToday: 0,
@@ -50,26 +56,7 @@ const AdminDashboard = () => {
   const [reassignSelections, setReassignSelections] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
-  const handleSimulateCron = async () => {
-    try {
-      const { error } = await supabase.rpc('cancel_stale_orders');
-      if (error) throw error;
-      toast({
-        title: "Success",
-        description: "Stale orders cleanup job triggered.",
-      });
-      fetchData(); // Refresh stats
-    } catch (error) {
-      console.error('Error running cron:', error);
-      toast({
-        title: "Error",
-        description: "Failed to run cleanup job.",
-        variant: "destructive"
-      });
-    }
-  };
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const { data: restaurants } = await supabase.from('restaurants').select('*').eq('is_approved', false);
       const { data: partners } = await supabase.from('delivery_partners').select('*').eq('is_approved', false);
@@ -172,9 +159,28 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
+  }, [toast]);
+
+  const handleSimulateCron = async () => {
+    try {
+      const { error } = await supabase.rpc('cancel_stale_orders');
+      if (error) throw error;
+      toast({
+        title: "Success",
+        description: "Stale orders cleanup job triggered.",
+      });
+      fetchData(); // Refresh stats
+    } catch (error) {
+      console.error('Error running cron:', error);
+      toast({
+        title: "Error",
+        description: "Failed to run cleanup job.",
+        variant: "destructive"
+      });
+    }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   // Use Edge Function for approval (handles rate limits via RPC + emails)
   const handleApproveRestaurant = async (restaurantId: string, ownerId: string) => {
