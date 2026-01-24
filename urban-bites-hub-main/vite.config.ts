@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     sourcemap: true, // Enable sourcemaps for debugging
+    minify: false, // Disable minification to debug the error
     rollupOptions: {
         output: {
             manualChunks: {

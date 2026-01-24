@@ -58,8 +58,8 @@ const AdminDashboard = () => {
 
   const fetchData = useCallback(async () => {
     try {
-      const { data: restaurants } = await supabase.from('restaurants').select('*').eq('is_approved', false);
-      const { data: partners } = await supabase.from('delivery_partners').select('*').eq('is_approved', false);
+      const { data: restaurants = [] } = await supabase.from('restaurants').select('*').eq('is_approved', false);
+      const { data: partners = [] } = await supabase.from('delivery_partners').select('*').eq('is_approved', false);
       
       // Use RPC for aggregated stats
       const { data: adminStats, error: adminStatsError } = await supabase.rpc('get_admin_stats');
