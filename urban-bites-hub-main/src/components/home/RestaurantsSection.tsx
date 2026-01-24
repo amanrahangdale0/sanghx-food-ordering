@@ -243,31 +243,30 @@ const RestaurantCard = ({ restaurant }: { restaurant: any }) => {
 };
 
 const RestaurantsSection = () => {
-  try {
-    const [activeTab, setActiveTab] = useState<"restaurants" | "grocery">("restaurants");
-    const [activeFilter, setActiveFilter] = useState("All");
+  const [activeTab, setActiveTab] = useState<"restaurants" | "grocery">("restaurants");
+  const [activeFilter, setActiveFilter] = useState("All");
 
-    // Ensure data is properly defined before use
-    if (!Array.isArray(staticRestaurants) || !Array.isArray(groceryStores)) {
-      console.error("Restaurant data not initialized");
-      return null;
-    }
+  // Ensure data is properly defined before use
+  if (!Array.isArray(staticRestaurants) || !Array.isArray(groceryStores)) {
+    console.error("Restaurant data not initialized");
+    return null;
+  }
 
-    const currentData = activeTab === "restaurants" ? staticRestaurants : groceryStores;
-    const filteredData = currentData.filter(item => {
-        if (activeFilter === "All") return true;
-        if (activeFilter === "Rating 4.5+") return item.rating >= 4.5;
-        if (activeFilter === "Fast Delivery") return parseInt(item.deliveryTime.split('-')[0]) < 25;
-        if (activeFilter === "Pure Veg") return item.isVeg;
-        if (activeFilter === "Open Now") return item.isOpen;
-        return true;
-    });
+  const currentData = activeTab === "restaurants" ? staticRestaurants : groceryStores;
+  const filteredData = currentData.filter(item => {
+      if (activeFilter === "All") return true;
+      if (activeFilter === "Rating 4.5+") return item.rating >= 4.5;
+      if (activeFilter === "Fast Delivery") return parseInt(item.deliveryTime.split('-')[0]) < 25;
+      if (activeFilter === "Pure Veg") return item.isVeg;
+      if (activeFilter === "Open Now") return item.isOpen;
+      return true;
+  });
 
-    return (
-      <section className="py-16 px-4 bg-muted/30">
-        <div className="max-w-7xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
+  return (
+    <section className="py-16 px-4 bg-muted/30">
+      <div className="max-w-7xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
@@ -354,11 +353,7 @@ const RestaurantsSection = () => {
         </motion.div>
       </div>
     </section>
-    );
-  } catch (error) {
-    console.error("Error rendering RestaurantsSection:", error);
-    return <div className="py-16 text-center text-muted-foreground">Unable to load restaurants</div>;
-  }
+  );
 };
 
 export default RestaurantsSection;
